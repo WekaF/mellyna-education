@@ -3,6 +3,7 @@
 import React, { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Calendar, Clock, User, CheckCircle2, AlertCircle, FileText, Send, X } from 'lucide-react'
+import { StarRating } from '@/components/ui/star-rating'
 
 interface Student {
   id: string
@@ -230,7 +231,10 @@ export default function ParentScheduleList({ schedules }: ParentScheduleListProp
                             <p className="font-bold text-slate-700 dark:text-slate-300">{report.student.name}</p>
                             <p className="text-slate-600 dark:text-slate-400 whitespace-pre-wrap leading-relaxed">{report.content}</p>
                             {report.score !== null && (
-                              <p className="font-semibold text-indigo-600 dark:text-indigo-400">Nilai: {report.score}/100</p>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-indigo-600 dark:text-indigo-400">Nilai:</span>
+                                <StarRating value={report.score} size="sm" />
+                              </div>
                             )}
                             {report.media && report.media.length > 0 && (
                               <div className="flex flex-wrap gap-2 mt-2">
