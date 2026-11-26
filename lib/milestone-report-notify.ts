@@ -40,7 +40,10 @@ export async function notifyParentMilestoneReport(
     lines.push(``)
     lines.push(`📊 Total sesi: ${data.totalSessions} pertemuan`)
     if (data.avgScore !== null) {
-      lines.push(`⭐ Rata-rata nilai: ${data.avgScore}/100`)
+      const clampedScore = Math.max(0, Math.min(5, data.avgScore))
+      const filled = '★'.repeat(clampedScore)
+      const empty = '☆'.repeat(5 - clampedScore)
+      lines.push(`⭐ Rata-rata nilai: ${filled}${empty} (${data.avgScore}/5)`)
     }
   }
 
