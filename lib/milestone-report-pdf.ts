@@ -59,6 +59,37 @@ function loadLogoBase64(): string | null {
   }
 }
 
+const STAR_OUTER_R = 1.8 // mm
+const STAR_INNER_R = 0.72 // mm
+const STAR_SPACING = STAR_OUTER_R * 2 + 1.2 // mm, jarak antar pusat bintang
+const STAR_FILLED_COLOR: [number, number, number] = [245, 158, 11]
+const STAR_EMPTY_COLOR: [number, number, number] = [203, 213, 225]
+
+function drawStarPolygon(doc: jsPDF, cx: number, cy: number, outerR: number, innerR: number): void {
+  const points: [number, number][] = []
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? outerR : innerR
+    const angle = ((-90 + i * 36) * Math.PI) / 180
+    points.push([cx + r * Math.cos(angle), cy + r * Math.sin(angle)])
+  }
+  const segments: [number, number][] = []
+  for (let i = 1; i < points.length; i++) {
+    segments.push([points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]])
+  }
+  doc.lines(segments, points[0][0], points[0][1], [1, 1], 'F', true)
+}
+
+// Font standar jsPDF (WinAnsi) tidak punya glyph ★/☆ — teks unicode akan hilang
+// total dari PDF tanpa error, jadi bintang digambar sebagai vektor, bukan teks.
+function drawStars(doc: jsPDF, x: number, y: number, value: number, max = 5): void {
+  for (let i = 0; i < max; i++) {
+    const cx = x + i * STAR_SPACING
+    const color = i < value ? STAR_FILLED_COLOR : STAR_EMPTY_COLOR
+    doc.setFillColor(color[0], color[1], color[2])
+    drawStarPolygon(doc, cx, y, STAR_OUTER_R, STAR_INNER_R)
+  }
+}
+
 export function generateRaportPdf(data: RaportData): ArrayBuffer {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
   const pageW = doc.internal.pageSize.getWidth()
@@ -112,11 +143,17 @@ export function generateRaportPdf(data: RaportData): ArrayBuffer {
     y += 5
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(30, 30, 30)
-    const sessionText = [
-      `Total sesi: ${data.session.totalSessions} pertemuan`,
-      data.session.avgScore !== null ? `   |   Rata-rata nilai: ${data.session.avgScore}/100` : '',
-    ].join('')
-    doc.text(sessionText, 14, y)
+    const totalText = `Total sesi: ${data.session.totalSessions} pertemuan`
+    doc.text(totalText, 14, y)
+
+    if (data.session.avgScore !== null) {
+      const label = `   |   Rata-rata nilai: `
+      const labelX = 14 + doc.getTextWidth(totalText)
+      doc.text(label, labelX, y)
+      const starsX = labelX + doc.getTextWidth(label)
+      drawStars(doc, starsX, y - 1.1, data.session.avgScore)
+      doc.text(` (${data.session.avgScore}/5)`, starsX + 5 * STAR_SPACING, y)
+    }
     y += 10
   }
 
