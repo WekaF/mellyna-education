@@ -3,6 +3,7 @@ import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { Download, FileText, CheckCircle2, Clock, Circle } from 'lucide-react'
+import { StarRating } from '@/components/ui/star-rating'
 import { ReportPeriodType } from '@prisma/client'
 
 type MilestoneEntry = {
@@ -175,10 +176,9 @@ export default async function ParentMilestoneReportsPage({
                       <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider">
                         Rata-rata Nilai
                       </p>
-                      <p className="text-2xl font-extrabold text-indigo-600 mt-0.5">
-                        {sessionData.avgScore}
-                      </p>
-                      <p className="text-xs text-slate-400">dari 100</p>
+                      <div className="mt-1.5">
+                        <StarRating value={sessionData.avgScore} size="lg" />
+                      </div>
                     </div>
                   )}
                 </div>
