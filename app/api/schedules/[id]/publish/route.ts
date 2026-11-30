@@ -62,7 +62,11 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   })
   const timeStr = `${scheduleWithDetails.startTime} - ${scheduleWithDetails.endTime}`
   const topicStr = scheduleWithDetails.topic ? `\n📚 Topik: ${scheduleWithDetails.topic}` : ''
-  const locationStr = `\n📍 Lokasi: ${scheduleWithDetails.location || 'Sempoa Kreatif Pakong'}`
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mellyna-education.my.id'
+  const locationStr =
+    scheduleWithDetails.deliveryMode === 'ONLINE'
+      ? `\n💻 Kelas Online: ${appUrl}/live/${scheduleWithDetails.id}`
+      : `\n📍 Lokasi: ${scheduleWithDetails.location || 'Sempoa Kreatif Pakong'}`
 
   const allTutorNames = [
     scheduleWithDetails.class.tutor.name,

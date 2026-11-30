@@ -11,7 +11,8 @@ const createScheduleSchema = z.object({
   endTime: z.string().min(1),
   topic: z.string().optional(),
   location: z.string().optional(),
-  studentIds: z.array(z.string().min(1)).min(1, 'Pilih minimal 1 siswa'),
+  deliveryMode: z.enum(['OFFLINE', 'ONLINE']).optional(),
+  studentIds: z.array(z.string().min(1)).min(1, 'Pilih minimal 1 siswa').optional(),
   isRecurring: z.boolean().default(false),
   recurrenceWeeks: z.number().int().min(1).max(52).default(1),
 })
@@ -83,15 +84,37 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { studentIds, isRecurring, recurrenceWeeks, ...scheduleData } = parsed.data
+  const { studentIds: requestedStudentIds, isRecurring, recurrenceWeeks, ...scheduleData } = parsed.data
 
-  // Verify all selected students are enrolled in the class
-  const enrollments = await prisma.enrollment.findMany({
-    where: { classId: scheduleData.classId, studentId: { in: studentIds } },
-    select: { studentId: true },
+  const kelas = await prisma.class.findUnique({
+    where: { id: scheduleData.classId },
+    select: { defaultDeliveryMode: true },
   })
-  if (enrollments.length !== studentIds.length) {
-    return NextResponse.json({ error: 'Beberapa siswa yang dipilih tidak terdaftar di kelas ini.' }, { status: 400 })
+  if (!kelas) {
+    return NextResponse.json({ error: 'Kelas tidak ditemukan.' }, { status: 404 })
+  }
+  const deliveryMode = scheduleData.deliveryMode ?? kelas.defaultDeliveryMode ?? 'OFFLINE'
+
+  // Resolve enrolled students: use explicit list if provided, otherwise include all students enrolled in the class
+  let studentIds: string[]
+  if (requestedStudentIds) {
+    const enrollments = await prisma.enrollment.findMany({
+      where: { classId: scheduleData.classId, studentId: { in: requestedStudentIds } },
+      select: { studentId: true },
+    })
+    if (enrollments.length !== requestedStudentIds.length) {
+      return NextResponse.json({ error: 'Beberapa siswa yang dipilih tidak terdaftar di kelas ini.' }, { status: 400 })
+    }
+    studentIds = requestedStudentIds
+  } else {
+    const enrollments = await prisma.enrollment.findMany({
+      where: { classId: scheduleData.classId },
+      select: { studentId: true },
+    })
+    if (enrollments.length === 0) {
+      return NextResponse.json({ error: 'Kelas ini belum memiliki siswa terdaftar.' }, { status: 400 })
+    }
+    studentIds = enrollments.map((e) => e.studentId)
   }
 
   const recurrenceGroupId = isRecurring ? crypto.randomUUID() : undefined
@@ -104,6 +127,7 @@ export async function POST(req: NextRequest) {
       return prisma.schedule.create({
         data: {
           ...scheduleData,
+          deliveryMode,
           date: scheduleDate,
           isRecurring,
           recurrenceGroupId,

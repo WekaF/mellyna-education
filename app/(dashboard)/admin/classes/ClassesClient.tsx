@@ -24,6 +24,8 @@ const PROGRAM_COLORS: Record<ProgramValue, string> = {
 const mainColor = (code: string) =>
   PROGRAM_COLORS[code as ProgramValue] ?? 'bg-slate-100 text-slate-700 border border-slate-200'
 
+type DeliveryMode = 'OFFLINE' | 'ONLINE'
+
 interface MainProgramOption { code: string; name: string; isActive: boolean }
 
 interface ClassProgram { program: ProgramValue }
@@ -32,6 +34,7 @@ interface Class {
   id: string
   name: string
   mainProgram: string | null
+  defaultDeliveryMode: DeliveryMode
   programs: ClassProgram[]
   description: string | null
   tutor: { name: string; email: string }
@@ -79,7 +82,56 @@ function ProgramToggle({
   )
 }
 
-const makeEmptyForm = () => ({ name: '', mainProgram: '', programs: [] as ProgramValue[], description: '', tutorId: '' })
+const makeEmptyForm = () => ({
+  name: '',
+  mainProgram: '',
+  programs: [] as ProgramValue[],
+  description: '',
+  tutorId: '',
+  defaultDeliveryMode: 'OFFLINE' as DeliveryMode,
+})
+
+function DeliveryModeSelector({
+  value,
+  onChange,
+}: {
+  value: DeliveryMode
+  onChange: (mode: DeliveryMode) => void
+}) {
+  const options: Array<{ value: DeliveryMode; label: string; desc: string }> = [
+    { value: 'OFFLINE', label: 'Tatap Muka (Offline)', desc: 'Pertemuan fisik di ruang kelas' },
+    { value: 'ONLINE', label: 'Kelas Online (Live)', desc: 'Video conference via LiveKit' },
+  ]
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+        Mode Kelas Default
+      </label>
+      <div className="grid sm:grid-cols-2 gap-2">
+        {options.map((opt) => {
+          const active = value === opt.value
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => onChange(opt.value)}
+              className={`text-left px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                active
+                  ? opt.value === 'ONLINE'
+                    ? 'border-sky-500 bg-sky-50 text-sky-900 shadow-xs'
+                    : 'border-indigo-500 bg-indigo-50 text-indigo-900 shadow-xs'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+              }`}
+            >
+              <div className="text-xs font-bold">{opt.label}</div>
+              <div className="text-[11px] text-slate-500">{opt.desc}</div>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
 
 interface ClassCardProps {
   cls: Class
@@ -93,7 +145,14 @@ function ClassCard({ cls, onEdit, onEnroll, onDelete }: ClassCardProps) {
     <div className="rounded-2xl bg-white border border-slate-100 shadow-xs p-6 flex flex-col gap-3 hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between">
         <div>
-          <h3 className="font-bold text-slate-800">{cls.name}</h3>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-bold text-slate-800">{cls.name}</h3>
+            {cls.defaultDeliveryMode === 'ONLINE' && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 border border-sky-200">
+                💻 Online
+              </span>
+            )}
+          </div>
           <div className="flex flex-wrap gap-1 mt-1.5">
             {cls.programs.map(({ program }) => (
               <ProgramBadge key={program} program={program} />
@@ -236,6 +295,7 @@ export default function ClassesClient({ initialClasses, initialTutors, initialSt
         mainProgram: editForm.mainProgram,
         programs: allPrograms,
         description: editForm.description,
+        defaultDeliveryMode: editForm.defaultDeliveryMode,
         ...(editForm.tutorId ? { tutorId: editForm.tutorId } : {}),
       }
       const res = await fetch(`/api/classes/${editClass.id}`, {
@@ -329,6 +389,7 @@ export default function ClassesClient({ initialClasses, initialTutors, initialSt
       programs: cls.programs.map(p => p.program).filter(p => SUB_PROGRAMS.includes(p)),
       description: cls.description || '',
       tutorId: '',
+      defaultDeliveryMode: cls.defaultDeliveryMode ?? 'OFFLINE',
     })
     setShowEditForm(true)
   }, [])
@@ -435,6 +496,10 @@ export default function ClassesClient({ initialClasses, initialTutors, initialSt
                 programs={SUB_PROGRAMS}
               />
             </div>
+            <DeliveryModeSelector
+              value={form.defaultDeliveryMode}
+              onChange={(mode) => setForm((f) => ({ ...f, defaultDeliveryMode: mode }))}
+            />
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Deskripsi</label>
               <input
@@ -565,6 +630,10 @@ export default function ClassesClient({ initialClasses, initialTutors, initialSt
                   programs={SUB_PROGRAMS}
                 />
               </div>
+              <DeliveryModeSelector
+                value={editForm.defaultDeliveryMode}
+                onChange={(mode) => setEditForm((f) => ({ ...f, defaultDeliveryMode: mode }))}
+              />
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Deskripsi</label>
                 <input

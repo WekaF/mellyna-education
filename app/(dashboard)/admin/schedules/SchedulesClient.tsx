@@ -2,10 +2,12 @@
 
 import { useState, useCallback, useMemo } from 'react'
 import Link from 'next/link'
-import { Plus, Send, CalendarPlus, X, Info, Trash2, FileText } from 'lucide-react'
+import { Plus, Send, CalendarPlus, X, Info, Trash2, FileText, Video } from 'lucide-react'
 import { type ColumnDef } from '@tanstack/react-table'
 import DataTable from '@/components/common/DataTable'
 import { useToastNotification } from '@/lib/hooks/use-toast-notification'
+
+type DeliveryMode = 'OFFLINE' | 'ONLINE'
 
 interface Schedule {
   id: string
@@ -13,6 +15,7 @@ interface Schedule {
   startTime: string
   endTime: string
   topic: string | null
+  deliveryMode: DeliveryMode
   status: 'DRAFT' | 'PUBLISHED' | 'COMPLETED' | 'CANCELLED'
   class: { name: string; tutor: { name: string } }
 }
@@ -20,6 +23,7 @@ interface Schedule {
 interface ClassOption {
   id: string
   name: string
+  defaultDeliveryMode: DeliveryMode
   tutor: { name: string }
 }
 
@@ -40,7 +44,15 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
   const [loading, setLoading] = useState(false)
   const [publishing, setPublishing] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({ classId: '', date: '', startTime: '', endTime: '', topic: '', location: '' })
+  const [form, setForm] = useState({
+    classId: '',
+    date: '',
+    startTime: '',
+    endTime: '',
+    topic: '',
+    location: '',
+    deliveryMode: 'OFFLINE' as DeliveryMode,
+  })
   const [saving, setSaving] = useState(false)
   const [isRecurring, setIsRecurring] = useState(false)
   const [recurrenceWeeks, setRecurrenceWeeks] = useState(12)
@@ -158,6 +170,35 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
     }
   }, [fetchSchedules, toast])
 
+  const handleClassChange = (classId: string) => {
+    const selectedClass = classes.find((c) => c.id === classId)
+    const defaultMode: DeliveryMode = selectedClass?.defaultDeliveryMode ?? 'OFFLINE'
+    setForm((prev) => ({
+      ...prev,
+      classId,
+      deliveryMode: defaultMode,
+      location:
+        defaultMode === 'ONLINE'
+          ? 'Kelas Online'
+          : prev.location === 'Kelas Online'
+            ? ''
+            : prev.location,
+    }))
+  }
+
+  const handleDeliveryModeChange = (mode: DeliveryMode) => {
+    setForm((prev) => ({
+      ...prev,
+      deliveryMode: mode,
+      location:
+        mode === 'ONLINE'
+          ? prev.location.trim() === '' ? 'Kelas Online' : prev.location
+          : prev.location === 'Kelas Online'
+            ? ''
+            : prev.location,
+    }))
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
@@ -174,7 +215,7 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
       setShowForm(false)
       setIsRecurring(false)
       setRecurrenceWeeks(12)
-      setForm({ classId: '', date: '', startTime: '', endTime: '', topic: '', location: '' })
+      setForm({ classId: '', date: '', startTime: '', endTime: '', topic: '', location: '', deliveryMode: 'OFFLINE' })
       if (data.count > 1) toast.success(`${data.count} jadwal berhasil dibuat (jadwal berulang mingguan).`)
     } catch (err: any) {
       setError(err.message)
@@ -217,8 +258,15 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
       id: 'class',
       accessorFn: (row) => row.class.name,
       header: 'Kelas',
-      cell: ({ getValue }) => (
-        <span className="font-semibold text-slate-800">{getValue() as string}</span>
+      cell: ({ row, getValue }) => (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-semibold text-slate-800">{getValue() as string}</span>
+          {row.original.deliveryMode === 'ONLINE' && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 border border-sky-200">
+              💻 Online
+            </span>
+          )}
+        </div>
       ),
     },
     {
@@ -275,7 +323,16 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
       cell: ({ row }) => {
         const s = row.original
         return (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {s.deliveryMode === 'ONLINE' && (s.status === 'PUBLISHED' || s.status === 'COMPLETED') && (
+              <Link
+                href={`/live/${s.id}`}
+                className="flex items-center gap-1.5 text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white px-3 py-1.5 rounded-lg transition-colors"
+              >
+                <Video className="h-3 w-3" />
+                Masuk Live
+              </Link>
+            )}
             {(s.status === 'PUBLISHED' || s.status === 'COMPLETED') && (
               <Link
                 href={`/admin/reports/${s.id}`}
@@ -347,15 +404,26 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
               <select
                 required
                 value={form.classId}
-                onChange={(e) => setForm({ ...form, classId: e.target.value })}
+                onChange={(e) => handleClassChange(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-500 bg-white"
               >
                 <option value="">Pilih Kelas</option>
                 {classes.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} (Tutor: {c.tutor.name})
+                    {c.name} (Tutor: {c.tutor.name}){c.defaultDeliveryMode === 'ONLINE' ? ' [Online]' : ''}
                   </option>
                 ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Mode Kelas *</label>
+              <select
+                value={form.deliveryMode}
+                onChange={(e) => handleDeliveryModeChange(e.target.value as DeliveryMode)}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-500 bg-white"
+              >
+                <option value="OFFLINE">Tatap Muka (Offline)</option>
+                <option value="ONLINE">Kelas Online</option>
               </select>
             </div>
             {[
@@ -363,7 +431,12 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
               { label: 'Jam Mulai *', key: 'startTime', type: 'time', placeholder: '' },
               { label: 'Jam Selesai *', key: 'endTime', type: 'time', placeholder: '' },
               { label: 'Topik/Materi', key: 'topic', type: 'text', placeholder: 'mis. Persamaan Linear' },
-              { label: 'Lokasi', key: 'location', type: 'text', placeholder: 'mis. Ruang A' },
+              {
+                label: form.deliveryMode === 'ONLINE' ? 'Lokasi (opsional)' : 'Lokasi',
+                key: 'location',
+                type: 'text',
+                placeholder: form.deliveryMode === 'ONLINE' ? 'Kelas Online (LiveKit)' : 'mis. Ruang A',
+              },
             ].map(({ label, key, type, placeholder }) => (
               <div key={key}>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>

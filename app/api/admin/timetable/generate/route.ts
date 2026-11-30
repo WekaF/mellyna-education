@@ -134,6 +134,7 @@ export async function POST(req: NextRequest) {
       }
 
       // 4. Create the schedule in PUBLISHED status
+      const isOnline = c.defaultDeliveryMode === 'ONLINE'
       const schedule = await prisma.schedule.create({
         data: {
           classId: c.id,
@@ -141,7 +142,8 @@ export async function POST(req: NextRequest) {
           startTime: start,
           endTime: end,
           topic: sessionTopic(c),
-          location: 'Sempoa Kreatif Pakong',
+          deliveryMode: c.defaultDeliveryMode,
+          location: isOnline ? 'Kelas Online (LiveKit)' : 'Sempoa Kreatif Pakong',
           status: ScheduleStatus.PUBLISHED,
           publishedAt: new Date(),
           participants: {
@@ -173,6 +175,10 @@ export async function POST(req: NextRequest) {
           year: 'numeric',
         })
         const timeStr = `${start} - ${end}`
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mellyna-education.my.id'
+        const locationLine = isOnline
+          ? `💻 Kelas Online: ${appUrl}/live/${schedule.id}`
+          : '📍 Lokasi: Sempoa Kreatif Pakong'
 
         Promise.resolve().then(async () => {
           const allTutors = [
@@ -191,7 +197,7 @@ Berikut adalah jadwal belajar rutin untuk ${p.student.name}:
 🏫 Kelas: ${c.name}
 👨‍🏫 Tutor: ${tutorNames}
 🕐 Waktu: ${dateStr}, ${timeStr}
-📍 Lokasi: Sempoa Kreatif Pakong
+${locationLine}
 
 Sistem secara otomatis menjadwalkan ${p.student.name} untuk hadir. Jika berhalangan (sakit/izin), silakan hubungi kami dengan membalas pesan ini atau ajukan di portal akademik.
 
@@ -212,7 +218,7 @@ Mellyna Education`
 Jadwal mengajar rutin Anda telah diterbitkan secara otomatis dari Timetable:
 🏫 Kelas: ${c.name}
 🕐 Waktu: ${dateStr}, ${timeStr}
-📍 Lokasi: Sempoa Kreatif Pakong
+${locationLine}
 👥 Peserta (${schedule.participants.length} siswa): ${studentNames}
 
 Silakan konfirmasi kehadiran siswa setelah sesi selesai melalui portal tutor.

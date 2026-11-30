@@ -1,0 +1,37 @@
+# LiveKit Self-Hosted SFU — Production Configuration
+# API key & secret pairs MUST NOT be hardcoded here; inject via LIVEKIT_KEYS env in docker-compose.prod.yml
+# Format: LIVEKIT_KEYS="<LIVEKIT_API_KEY>: <LIVEKIT_API_SECRET>"
+
+port: 7880
+bind_addresses:
+  - ""
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50200
+  # Wajib untuk VPS di belakang NAT agar ICE candidate memakai public IP
+  use_external_ip: true
+  stun_servers:
+    - stun.l.google.com:19302
+
+redis:
+  address: redis:6379
+
+turn:
+  enabled: true
+  domain: turn.mellyna-education.my.id
+  tls_port: 5349
+  udp_port: 3478
+  external_tls: false
+  # Sertifikat Let's Encrypt diterbitkan otomatis oleh Caddy (volume caddy_data di-mount ke /caddy-data:ro).
+  # Override path di bawah ini jika menggunakan sertifikat TLS custom.
+  cert_file: /caddy-data/caddy/certificates/acme-v02.api.letsencrypt.org-directory/turn.mellyna-education.my.id/turn.mellyna-education.my.id.crt
+  key_file: /caddy-data/caddy/certificates/acme-v02.api.letsencrypt.org-directory/turn.mellyna-education.my.id/turn.mellyna-education.my.id.key
+
+webhook:
+  # Harus cocok dengan LIVEKIT_API_KEY di .env (secret disuntikkan via LIVEKIT_KEYS di docker-compose.prod.yml).
+  # Ganti placeholder ini sesuai LIVEKIT_API_KEY saat deploy (LiveKit YAML tidak melakukan interpolasi ${VAR} secara native).
+  api_key: LIVEKIT_API_KEY
+  urls:
+    - http://app:3000/api/webhooks/livekit
