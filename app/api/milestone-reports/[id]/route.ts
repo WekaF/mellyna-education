@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { filterSnapshotPrograms, resolveReportStudentPrograms } from '@/lib/student-programs'
+import type { MilestoneSnapshotData } from '@/lib/milestone-report-pdf'
 
 export async function GET(
   _req: NextRequest,
@@ -19,7 +21,24 @@ export async function GET(
   const report = await prisma.milestoneReport.findUnique({
     where: { id },
     include: {
-      student: { select: { id: true, name: true, parentId: true } },
+      student: {
+        select: {
+          id: true,
+          name: true,
+          parentId: true,
+          programEnrollments: { select: { program: true, status: true, endedAt: true } },
+          enrollments: {
+            select: {
+              class: {
+                select: {
+                  mainProgram: true,
+                  programs: { select: { program: true } },
+                },
+              },
+            },
+          },
+        },
+      },
       generatedBy: { select: { name: true } },
     },
   })
@@ -30,7 +49,16 @@ export async function GET(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  return NextResponse.json(report)
+  const rawSnapshot = report.snapshotJson as unknown as MilestoneSnapshotData
+  const allowedPrograms = resolveReportStudentPrograms(report.student, report.periodStart)
+  const filteredReport = {
+    ...report,
+    snapshotJson: {
+      programs: filterSnapshotPrograms(rawSnapshot.programs ?? [], allowedPrograms),
+    },
+  }
+
+  return NextResponse.json(filteredReport)
 }
 
 export async function DELETE(

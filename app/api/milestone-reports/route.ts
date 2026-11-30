@@ -10,6 +10,7 @@ import {
   type SessionSummaryData,
 } from '@/lib/milestone-report-pdf'
 import { notifyParentMilestoneReport } from '@/lib/milestone-report-notify'
+import { resolveActiveStudentPrograms } from '@/lib/student-programs'
 
 const PROGRAM_LABELS: Record<Program, string> = {
   SEMPOA: 'Sempoa',
@@ -103,19 +104,36 @@ export async function POST(req: NextRequest) {
 
   const student = await prisma.student.findUnique({
     where: { id: studentId },
-    include: { parent: { select: { name: true, phone: true } } },
+    include: {
+      parent: { select: { name: true, phone: true } },
+      programEnrollments: { select: { program: true, status: true, endedAt: true } },
+      enrollments: {
+        select: {
+          class: {
+            select: {
+              mainProgram: true,
+              programs: { select: { program: true } },
+            },
+          },
+        },
+      },
+    },
   })
   if (!student) return NextResponse.json({ error: 'Student not found' }, { status: 404 })
 
-  // Snapshot: current milestone statuses for this student
-  const allMilestones = await prisma.milestone.findMany({
-    orderBy: [{ program: 'asc' }, { order: 'asc' }],
-    include: { studentMilestones: { where: { studentId } } },
-  })
+  // Snapshot: current milestone statuses ONLY for programs the student follows
+  const followedPrograms = resolveActiveStudentPrograms(student)
+  const allMilestones =
+    followedPrograms.length > 0
+      ? await prisma.milestone.findMany({
+          where: { program: { in: followedPrograms } },
+          orderBy: [{ program: 'asc' }, { order: 'asc' }],
+          include: { studentMilestones: { where: { studentId } } },
+        })
+      : []
 
-  const programs = Object.values(Program)
   const snapshot: MilestoneSnapshotData = {
-    programs: programs
+    programs: followedPrograms
       .map((prog) => {
         const progMilestones = allMilestones.filter((m) => m.program === prog)
         if (progMilestones.length === 0) return null

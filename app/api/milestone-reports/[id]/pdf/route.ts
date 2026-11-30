@@ -7,6 +7,7 @@ import {
   type MilestoneSnapshotData,
   type SessionSummaryData,
 } from '@/lib/milestone-report-pdf'
+import { filterSnapshotPrograms, resolveReportStudentPrograms } from '@/lib/student-programs'
 
 export async function GET(
   _req: NextRequest,
@@ -23,7 +24,25 @@ export async function GET(
 
   const report = await prisma.milestoneReport.findUnique({
     where: { id },
-    include: { student: { select: { name: true, parentId: true } } },
+    include: {
+      student: {
+        select: {
+          name: true,
+          parentId: true,
+          programEnrollments: { select: { program: true, status: true, endedAt: true } },
+          enrollments: {
+            select: {
+              class: {
+                select: {
+                  mainProgram: true,
+                  programs: { select: { program: true } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   })
 
   if (!report) return NextResponse.json({ error: 'Not found' }, { status: 404 })
@@ -32,12 +51,18 @@ export async function GET(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
+  const rawSnapshot = report.snapshotJson as unknown as MilestoneSnapshotData
+  const allowedPrograms = resolveReportStudentPrograms(report.student, report.periodStart)
+  const filteredSnapshot: MilestoneSnapshotData = {
+    programs: filterSnapshotPrograms(rawSnapshot.programs ?? [], allowedPrograms),
+  }
+
   const pdfBuffer = generateRaportPdf({
     studentName: report.student.name,
     periodLabel: report.periodLabel,
     generatedAt: report.createdAt,
     notes: report.notes,
-    snapshot: report.snapshotJson as unknown as MilestoneSnapshotData,
+    snapshot: filteredSnapshot,
     session: report.sessionSummary as unknown as SessionSummaryData,
   })
 

@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db'
 import { Download, FileText, CheckCircle2, Clock, Circle } from 'lucide-react'
 import { StarRating } from '@/components/ui/star-rating'
 import { ReportPeriodType } from '@prisma/client'
+import { filterSnapshotPrograms, resolveReportStudentPrograms } from '@/lib/student-programs'
 
 type MilestoneEntry = {
   id: string
@@ -62,7 +63,24 @@ export default async function ParentMilestoneReportsPage({
 
   const reports = await prisma.milestoneReport.findMany({
     where: { studentId: { in: childIds } },
-    include: { student: { select: { name: true } } },
+    include: {
+      student: {
+        select: {
+          name: true,
+          programEnrollments: { select: { program: true, status: true, endedAt: true } },
+          enrollments: {
+            select: {
+              class: {
+                select: {
+                  mainProgram: true,
+                  programs: { select: { program: true } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
     orderBy: { createdAt: 'desc' },
   })
 
@@ -84,9 +102,18 @@ export default async function ParentMilestoneReportsPage({
     )
   }
 
-  const snapshot = activeReport
+  const rawSnapshot = activeReport
     ? (activeReport.snapshotJson as unknown as SnapshotJson)
     : null
+  const snapshot: SnapshotJson | null =
+    activeReport && rawSnapshot
+      ? {
+          programs: filterSnapshotPrograms(
+            rawSnapshot.programs ?? [],
+            resolveReportStudentPrograms(activeReport.student, activeReport.periodStart)
+          ),
+        }
+      : null
   const sessionData = activeReport
     ? (activeReport.sessionSummary as unknown as SessionJson)
     : null
@@ -246,6 +273,12 @@ export default async function ParentMilestoneReportsPage({
                     Catatan
                   </p>
                   <p className="text-sm text-slate-700 dark:text-slate-300">{activeReport.notes}</p>
+                </div>
+              )}
+
+              {snapshot.programs.length === 0 && sessionData.totalSessions === 0 && !activeReport.notes && (
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 p-6 text-center text-sm text-slate-400">
+                  Belum ada milestone untuk program yang diikuti pada periode ini.
                 </div>
               )}
             </div>

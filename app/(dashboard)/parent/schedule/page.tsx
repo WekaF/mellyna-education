@@ -52,7 +52,7 @@ export default async function ParentSchedulePage() {
       <div>
         <h1 className="text-2xl font-extrabold text-slate-800 dark:text-white">📅 Kalender Kelas & Kehadiran Anak</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Pantau seluruh jadwal bimbingan belajar dan ajukan permohonan izin/sakit bila berhalangan hadir.
+          Pantau seluruh jadwal bimbingan belajar dan status kehadiran anak.
         </p>
       </div>
 

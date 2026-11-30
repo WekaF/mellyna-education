@@ -3,8 +3,8 @@ import { authOptions } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { Program, MilestoneStatus } from '@prisma/client'
+import { resolveActiveStudentPrograms } from '@/lib/student-programs'
 
-const PROGRAMS: Program[] = ['SEMPOA', 'AHE', 'EFK', 'EYL', 'EFE', 'CALISTUNG', 'ENGLISH']
 const PROGRAM_LABELS: Record<Program, string> = {
   SEMPOA: 'Sempoa', AHE: 'AHE', EFK: 'EFK', EYL: 'EYL', EFE: 'EFE', CALISTUNG: 'Calistung', ENGLISH: 'English',
 }
@@ -36,7 +36,21 @@ export default async function ParentMilestonesPage({
 
   const children = await prisma.student.findMany({
     where: { parentId: userId, isActive: true },
-    select: { id: true, name: true },
+    select: {
+      id: true,
+      name: true,
+      programEnrollments: { select: { program: true, status: true, endedAt: true } },
+      enrollments: {
+        select: {
+          class: {
+            select: {
+              mainProgram: true,
+              programs: { select: { program: true } },
+            },
+          },
+        },
+      },
+    },
   })
 
   if (children.length === 0) {
@@ -52,18 +66,23 @@ export default async function ParentMilestonesPage({
   }
 
   const activeChild = children.find((c) => c.id === studentId) ?? children[0]
+  const followedPrograms = resolveActiveStudentPrograms(activeChild)
 
-  const milestones = await prisma.milestone.findMany({
-    orderBy: [{ program: 'asc' }, { order: 'asc' }],
-    include: {
-      studentMilestones: {
-        where: { studentId: activeChild.id },
-      },
-    },
-  })
+  const milestones =
+    followedPrograms.length > 0
+      ? await prisma.milestone.findMany({
+          where: { program: { in: followedPrograms } },
+          orderBy: [{ program: 'asc' }, { order: 'asc' }],
+          include: {
+            studentMilestones: {
+              where: { studentId: activeChild.id },
+            },
+          },
+        })
+      : []
 
-  // Group milestones by program, only show programs that have milestones defined
-  const byProgram = PROGRAMS.reduce((acc, p) => {
+  // Group milestones by program, only show programs the student follows that have milestones defined
+  const byProgram = followedPrograms.reduce((acc, p) => {
     const pMilestones = milestones.filter((m) => m.program === p)
     if (pMilestones.length > 0) acc[p] = pMilestones
     return acc
@@ -103,7 +122,7 @@ export default async function ParentMilestonesPage({
       {programsWithMilestones.length === 0 ? (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-10 text-center text-slate-400">
           <p className="text-3xl">🎯</p>
-          <p className="mt-2 text-sm">Belum ada milestone kurikulum yang didefinisikan.</p>
+          <p className="mt-2 text-sm">Belum ada milestone kurikulum untuk program yang diikuti.</p>
         </div>
       ) : (
         <div className="space-y-6">
