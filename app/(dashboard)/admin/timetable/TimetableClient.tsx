@@ -497,7 +497,8 @@ export default function TimetableClient({
       })
 
       if (!res.ok) {
-        throw new Error('Gagal menghapus sesi dari grid.')
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data?.error || 'Gagal menghapus sesi dari grid.')
       }
 
       await fetchData()
@@ -530,7 +531,8 @@ export default function TimetableClient({
       })
 
       if (!res.ok) {
-        throw new Error('Gagal menghapus kelas.')
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data?.error || 'Gagal menghapus kelas.')
       }
 
       await fetchData()
@@ -909,6 +911,11 @@ export default function TimetableClient({
               </button>
             </div>
             <form onSubmit={handleSaveClass} className="p-6 space-y-4">
+              {error && (
+                <div className="rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 px-3.5 py-2.5 text-xs text-rose-600 dark:text-rose-400">
+                  ⚠️ {error}
+                </div>
+              )}
               {!selectedClass && (
                 <div className="flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200/80 dark:border-slate-700/50 mb-2">
                   <button

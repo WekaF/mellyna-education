@@ -374,7 +374,10 @@ export default function ClassesClient({ initialClasses, initialTutors, initialSt
     setError(null)
     try {
       const res = await fetch(`/api/classes/${cls.id}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error('Gagal menghapus kelas.')
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data?.error || 'Gagal menghapus kelas.')
+      }
       await fetchClasses()
     } catch (err: any) {
       setError(err.message)

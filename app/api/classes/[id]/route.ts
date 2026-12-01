@@ -7,6 +7,7 @@ import { prisma } from '@/lib/db'
 import { DayOfWeek, Program } from '@prisma/client'
 import { resolveMainProgram } from '@/lib/main-program'
 import { isEnumProgram } from '@/lib/program-config'
+import { deleteFile } from '@/lib/storage'
 
 const classDetailInclude = {
   tutor: { select: { id: true, name: true, email: true } },
@@ -122,6 +123,35 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   }
 
   const { id } = await params
-  await prisma.class.delete({ where: { id } })
+  const existing = await prisma.class.findUnique({ where: { id }, select: { id: true } })
+  if (!existing) {
+    return NextResponse.json({ error: 'Not Found' }, { status: 404 })
+  }
+
+  // Hapus file media terkait report jadwal kelas di MinIO secara best-effort sebelum transaksi DB
+  const bucket = process.env.MINIO_BUCKET ?? 'mellyna-media'
+  const mediaFiles = await prisma.media.findMany({
+    where: { report: { schedule: { classId: id } } },
+    select: { url: true },
+  })
+
+  await Promise.allSettled(
+    mediaFiles.map(({ url }) => {
+      const key = url.split(`/${bucket}/`)[1]
+      if (!key) return Promise.resolve()
+      return deleteFile(key).catch(err =>
+        console.error(`[Class Delete] MinIO delete failed for key ${key}:`, err)
+      )
+    })
+  )
+
+  await prisma.$transaction([
+    prisma.attendance.deleteMany({ where: { schedule: { classId: id } } }),
+    prisma.learningReport.deleteMany({ where: { schedule: { classId: id } } }),
+    prisma.schedule.deleteMany({ where: { classId: id } }),
+    prisma.enrollment.deleteMany({ where: { classId: id } }),
+    prisma.class.delete({ where: { id } }),
+  ])
+
   return NextResponse.json({ success: true })
 }

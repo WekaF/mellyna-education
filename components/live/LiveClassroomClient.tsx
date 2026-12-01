@@ -29,10 +29,12 @@ import {
   ScreenSharePresets,
   Track,
   VideoPresets,
+  type DisconnectReason,
   type MediaDeviceFailure,
   type RoomOptions,
 } from 'livekit-client'
 import { createVoiceNoiseFilterProcessor } from '@/lib/audio-noise-filter'
+import { getDisconnectFeedback } from '@/lib/live-disconnect'
 
 export interface LiveScheduleInfo {
   id: string
@@ -151,6 +153,7 @@ export default function LiveClassroomClient({
 
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null)
   const previewStreamRef = useRef<MediaStream | null>(null)
+  const manualLeaveRef = useRef(false)
 
   const roomOptions = useMemo<RoomOptions>(
     () => ({
@@ -257,6 +260,7 @@ export default function LiveClassroomClient({
       return
     }
 
+    manualLeaveRef.current = false
     setJoining(true)
     setJoinError(null)
     setRoomError(null)
@@ -303,9 +307,21 @@ export default function LiveClassroomClient({
     }
   }
 
-  const handleLeave = useCallback(() => {
+  const handleManualLeave = useCallback(() => {
+    manualLeaveRef.current = true
     setTokenData(null)
     setRoomError(null)
+    setJoinError(null)
+  }, [])
+
+  const handleRoomDisconnected = useCallback((reason?: DisconnectReason) => {
+    const feedback = getDisconnectFeedback(reason, manualLeaveRef.current)
+    manualLeaveRef.current = false
+    setTokenData(null)
+    setRoomError(null)
+    if (feedback) {
+      setJoinError(feedback)
+    }
   }, [])
 
   const handleRoomError = useCallback((err: Error) => {
@@ -339,7 +355,7 @@ export default function LiveClassroomClient({
           connect={true}
           audio={micEnabled}
           video={camEnabled}
-          onDisconnected={handleLeave}
+          onDisconnected={handleRoomDisconnected}
           onError={handleRoomError}
           onMediaDeviceFailure={handleMediaDeviceFailure}
           options={roomOptions}
@@ -387,7 +403,7 @@ export default function LiveClassroomClient({
 
               <button
                 type="button"
-                onClick={handleLeave}
+                onClick={handleManualLeave}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 px-3.5 py-1.5 text-xs font-medium text-neutral-200 transition-colors hover:border-rose-700 hover:bg-rose-600 hover:text-white cursor-pointer sm:text-sm"
               >
                 <LogOut className="h-3.5 w-3.5" />
