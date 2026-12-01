@@ -66,6 +66,11 @@ jobs:
           script: |
             cd /opt/mellyna-education
             git rm --cached .env 2>/dev/null || true
+            mkdir -p caddy-extra
+            if ! git diff --quiet Caddyfile 2>/dev/null; then
+              cp Caddyfile "Caddyfile.bak-predeploy-$(date +%s)" 2>/dev/null || true
+              git checkout -- Caddyfile 2>/dev/null || true
+            fi
             git checkout -- livekit.yaml 2>/dev/null || true
             git pull origin main
 

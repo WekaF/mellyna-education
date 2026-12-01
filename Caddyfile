@@ -33,3 +33,5 @@ live.mellyna-education.my.id {
 turn.mellyna-education.my.id {
     respond "TURN TLS endpoint" 200
 }
+
+import /etc/caddy/extra/*.caddy

@@ -3,8 +3,9 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { LiveKitRoom, VideoConference, useRoomContext } from '@livekit/components-react'
+import { LiveKitRoom, useRoomContext } from '@livekit/components-react'
 import '@livekit/components-styles'
+import ClassroomStage from '@/components/live/ClassroomStage'
 import {
   Video,
   VideoOff,
@@ -414,8 +415,8 @@ export default function LiveClassroomClient({
             </div>
           )}
 
-          <div className="relative flex-1 min-h-0 w-full overflow-hidden">
-            <VideoConference />
+          <div className="relative flex flex-1 min-h-0 w-full overflow-hidden">
+            <ClassroomStage isHost={userRole !== 'PARENT'} />
           </div>
         </LiveKitRoom>
       </div>
