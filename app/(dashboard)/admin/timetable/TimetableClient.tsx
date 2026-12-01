@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Plus, Edit, Users, Trash2, CalendarPlus, X, Check, Search, Sparkles, Send, Clock, User, Info } from 'lucide-react'
 import { useConfirm } from '@/lib/hooks/use-confirm'
+import { filterClassesByDeliveryMode, type TimetableDeliveryMode } from '@/lib/timetable-utils'
 
 type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
 
@@ -46,6 +47,7 @@ interface ClassModel {
   id: string
   name: string
   mainProgram: string | null
+  defaultDeliveryMode?: TimetableDeliveryMode
   programs: { program: ProgramValue }[]
   description: string | null
   dayOfWeek: DayOfWeek | null
@@ -75,11 +77,22 @@ interface Props {
   initialStudents: Student[]
   initialPiketList: { day: string; staff: string }[]
   mainPrograms: { code: string; name: string }[]
+  deliveryMode?: TimetableDeliveryMode
 }
 
-export default function TimetableClient({ initialClasses, initialTutors, initialStudents, initialPiketList, mainPrograms }: Props) {
+export default function TimetableClient({
+  initialClasses,
+  initialTutors,
+  initialStudents,
+  initialPiketList,
+  mainPrograms,
+  deliveryMode = 'OFFLINE',
+}: Props) {
+  const isOnlineMode = deliveryMode === 'ONLINE'
   const confirm = useConfirm()
-  const [classes, setClasses] = useState<ClassModel[]>(initialClasses)
+  const [classes, setClasses] = useState<ClassModel[]>(() =>
+    filterClassesByDeliveryMode(initialClasses, deliveryMode)
+  )
   const [tutors, setTutors] = useState<Tutor[]>(initialTutors)
   const [students, setStudents] = useState<Student[]>(initialStudents)
   const [loading, setLoading] = useState(false)
@@ -154,21 +167,23 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
         studentsRes.json(),
       ])
 
-      setClasses(classesData)
+      setClasses(filterClassesByDeliveryMode(classesData, deliveryMode))
       setTutors(tutorsData.filter((t: Tutor) => !t.suspended))
       setStudents(studentsData.filter((s: Student) => s.isActive))
 
       // Piket is non-critical — fetch separately so a failure doesn't block the timetable
-      try {
-        const piketRes = await fetch('/api/admin/piket')
-        if (piketRes.ok) setPiketList(await piketRes.json())
-      } catch {}
+      if (!isOnlineMode) {
+        try {
+          const piketRes = await fetch('/api/admin/piket')
+          if (piketRes.ok) setPiketList(await piketRes.json())
+        } catch {}
+      }
     } catch (err: any) {
       setError(err.message || 'Terjadi kesalahan sistem.')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [deliveryMode, isOnlineMode])
 
   const getPiketStaff = useCallback((dayLabel: string) => {
     const match = piketList.find(p => p.day === dayLabel)
@@ -335,6 +350,7 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
               description: classForm.description,
               dayOfWeek: classForm.dayOfWeek,
               timeSlot: classForm.timeSlot,
+              defaultDeliveryMode: deliveryMode,
             }),
           })
         } else {
@@ -353,7 +369,10 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
         res = await fetch('/api/classes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(classForm),
+          body: JSON.stringify({
+            ...classForm,
+            defaultDeliveryMode: deliveryMode,
+          }),
         })
       }
 
@@ -471,7 +490,7 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
       }
 
       const classesRes = await fetch('/api/classes')
-      const updatedClasses = await classesRes.json()
+      const updatedClasses = filterClassesByDeliveryMode<ClassModel>(await classesRes.json(), deliveryMode)
       setClasses(updatedClasses)
 
       const updatedClass = updatedClasses.find((c: ClassModel) => c.id === enrollClass.id)
@@ -490,7 +509,7 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
       const res = await fetch('/api/admin/timetable/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(generateForm),
+        body: JSON.stringify({ ...generateForm, deliveryMode }),
       })
 
       const data = await res.json()
@@ -533,10 +552,12 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
-            📅 Timetable &amp; Jadwal Mingguan
+            {isOnlineMode ? 'Timetable Kelas Online' : '📅 Timetable & Jadwal Mingguan'}
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-            Kelola sesi kelas tetap mingguan dan rilis jadwal belajar langsung ke WhatsApp.
+            {isOnlineMode
+              ? 'Kelola sesi kelas online tetap mingguan dan rilis jadwal beserta link live ke WhatsApp (terpisah dari offline).'
+              : 'Kelola sesi kelas tetap mingguan dan rilis jadwal belajar langsung ke WhatsApp.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -564,14 +585,17 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
             onClick={() => setShowGenerateModal(true)}
             className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition-all cursor-pointer shadow-sm active:scale-95"
           >
-            <CalendarPlus className="h-4 w-4" /> Rilis &amp; Broadcast Jadwal
+            <CalendarPlus className="h-4 w-4" />{' '}
+            {isOnlineMode ? 'Rilis & Share Jadwal Online' : 'Rilis & Broadcast Jadwal'}
           </button>
-          <button
-            onClick={handleOpenPiketModal}
-            className="flex items-center gap-2 bg-indigo-55 bg-opacity-10 hover:bg-opacity-20 text-indigo-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-sm font-semibold px-4 py-2.5 rounded-xl transition-all cursor-pointer shadow-sm active:scale-95 border border-indigo-200 dark:border-slate-700"
-          >
-            <Users className="h-4 w-4" /> Kelola Staff Piket
-          </button>
+          {!isOnlineMode && (
+            <button
+              onClick={handleOpenPiketModal}
+              className="flex items-center gap-2 bg-indigo-55 bg-opacity-10 hover:bg-opacity-20 text-indigo-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 text-sm font-semibold px-4 py-2.5 rounded-xl transition-all cursor-pointer shadow-sm active:scale-95 border border-indigo-200 dark:border-slate-700"
+            >
+              <Users className="h-4 w-4" /> Kelola Staff Piket
+            </button>
+          )}
         </div>
       </div>
 
@@ -587,17 +611,19 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
         </div>
       )}
 
-      {/* Piket / Info */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-[11px] bg-slate-50 dark:bg-slate-900/40 border dark:border-slate-800 p-3 rounded-2xl">
-        {DAYS.map(d => (
-          <div key={d.key} className="p-2.5 bg-white dark:bg-slate-800/40 border dark:border-slate-800/60 rounded-xl shadow-2xs">
-            <div className="font-bold text-slate-700 dark:text-slate-200">{d.label}</div>
-            <div className="text-slate-400 dark:text-slate-500 mt-0.5 truncate" title={getPiketStaff(d.label)}>
-              Piket: {getPiketStaff(d.label)}
+      {/* Piket / Info (hanya mode Offline) */}
+      {!isOnlineMode && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-[11px] bg-slate-50 dark:bg-slate-900/40 border dark:border-slate-800 p-3 rounded-2xl">
+          {DAYS.map(d => (
+            <div key={d.key} className="p-2.5 bg-white dark:bg-slate-800/40 border dark:border-slate-800/60 rounded-xl shadow-2xs">
+              <div className="font-bold text-slate-700 dark:text-slate-200">{d.label}</div>
+              <div className="text-slate-400 dark:text-slate-500 mt-0.5 truncate" title={getPiketStaff(d.label)}>
+                Piket: {getPiketStaff(d.label)}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       {/* Interactive Timetable Grid */}
       <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm bg-white dark:bg-slate-900/30">
@@ -1102,7 +1128,7 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
             <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-emerald-50/40 dark:bg-slate-800/40">
               <h3 className="font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
                 <CalendarPlus className="h-4.5 w-4.5 text-emerald-600" />
-                Rilis Jadwal Mingguan
+                {isOnlineMode ? 'Rilis Jadwal Online Mingguan' : 'Rilis Jadwal Mingguan'}
               </h3>
               <button
                 onClick={() => setShowGenerateModal(false)}
@@ -1118,7 +1144,9 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
                   PENTING &amp; OTOMATISASI WHATDESKS
                 </div>
                 <p className="leading-relaxed">
-                  Tindakan ini akan membaca semua Sesi Kelas tetap yang ada di Timetable ini, menghitung tanggal riilnya berdasarkan Senin yang dipilih, dan membuat jadwal di database.
+                  {isOnlineMode
+                    ? 'Tindakan ini hanya membaca Sesi Kelas Online pada Timetable ini (tidak mencampur kelas offline), menghitung tanggal riilnya berdasarkan Senin yang dipilih, dan membuat jadwal di database.'
+                    : 'Tindakan ini hanya membaca Sesi Kelas Offline pada Timetable ini (tidak mencampur kelas online), menghitung tanggal riilnya berdasarkan Senin yang dipilih, dan membuat jadwal di database.'}
                 </p>
                 <p className="font-semibold leading-relaxed">
                   Jadwal akan dirilis langsung dengan status <strong className="underline">Diterbitkan (PUBLISHED)</strong>, dan notifikasi WhatsApp berisi rincian kelas akan dikirim otomatis ke masing-masing Orang Tua Siswa &amp; Tutor pengajar!
@@ -1201,8 +1229,8 @@ export default function TimetableClient({ initialClasses, initialTutors, initial
         </div>
       )}
 
-      {/* MODAL 4: EDIT DAILY PIKET */}
-      {showPiketModal && (
+      {/* MODAL 4: EDIT DAILY PIKET (hanya mode Offline) */}
+      {!isOnlineMode && showPiketModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
           <div className="bg-white dark:bg-slate-900 border dark:border-slate-800 rounded-3xl shadow-xl w-full max-w-md overflow-hidden animate-scaleIn">
             <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-indigo-50/40 dark:bg-slate-800/40">

@@ -70,7 +70,7 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
     const daysUntilNextMonday = (1 - currentDay + 7) % 7 || 7
     const nextMonday = new Date(today)
     nextMonday.setDate(today.getDate() + daysUntilNextMonday)
-    return { startDate: nextMonday.toISOString().split('T')[0] }
+    return { startDate: nextMonday.toISOString().split('T')[0], deliveryMode: 'ALL' as 'ALL' | DeliveryMode }
   })
   const [generating, setGenerating] = useState(false)
 
@@ -91,10 +91,14 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
     setGenerating(true)
     setError(null)
     try {
+      const payload: { startDate: string; deliveryMode?: DeliveryMode } = {
+        startDate: generateForm.startDate,
+        ...(generateForm.deliveryMode !== 'ALL' ? { deliveryMode: generateForm.deliveryMode } : {}),
+      }
       const res = await fetch('/api/admin/timetable/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(generateForm),
+        body: JSON.stringify(payload),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -601,6 +605,21 @@ export default function SchedulesClient({ initialSchedules, classes }: Props) {
                   onChange={(e) => setGenerateForm({ ...generateForm, startDate: e.target.value })}
                   className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:border-indigo-500"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Timetable yang Diambil</label>
+                <select
+                  value={generateForm.deliveryMode}
+                  onChange={(e) =>
+                    setGenerateForm({ ...generateForm, deliveryMode: e.target.value as 'ALL' | DeliveryMode })
+                  }
+                  className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:border-indigo-500 bg-white"
+                >
+                  <option value="OFFLINE">Timetable Offline saja</option>
+                  <option value="ONLINE">Timetable Online saja</option>
+                  <option value="ALL">Semua (Offline &amp; Online)</option>
+                </select>
               </div>
 
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex gap-2 justify-end">

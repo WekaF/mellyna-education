@@ -32,6 +32,7 @@ import {
   Wallet,
   UserCog,
   Banknote,
+  Video,
 } from 'lucide-react'
 import { ThemeToggleButton } from '../common/ThemeToggleButton'
 
@@ -92,7 +93,8 @@ export default function Sidebar({ user }: SidebarProps) {
               { name: 'Kelas', href: '/admin/classes', icon: BookOpen },
               { name: 'Program Utama', href: '/admin/main-programs', icon: BookMarked },
               { name: 'Jadwal', href: '/admin/schedules', icon: Calendar },
-              { name: 'Timetable', href: '/admin/timetable', icon: Grid3x3 },
+              { name: 'Timetable Offline', href: '/admin/timetable', icon: Grid3x3 },
+              { name: 'Timetable Online', href: '/admin/timetable-online', icon: Video },
             ],
           },
           {
@@ -138,7 +140,8 @@ export default function Sidebar({ user }: SidebarProps) {
             subItems: [
               { name: 'Kelas', href: '/admin/classes', icon: BookOpen },
               { name: 'Jadwal', href: '/admin/schedules', icon: Calendar },
-              { name: 'Timetable', href: '/admin/timetable', icon: Grid3x3 },
+              { name: 'Timetable Offline', href: '/admin/timetable', icon: Grid3x3 },
+              { name: 'Timetable Online', href: '/admin/timetable-online', icon: Video },
             ],
           },
           {

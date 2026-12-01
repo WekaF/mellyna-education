@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { sendWhatsApp, sleep, randomDelay } from '@/lib/waha'
 import { DayOfWeek, ScheduleStatus } from '@prisma/client'
 import { sessionTopic } from '@/lib/main-program'
+import { parseDeliveryMode } from '@/lib/timetable-utils'
 
 const DAY_OFFSETS: Record<DayOfWeek, number> = {
   MONDAY: 0,
@@ -63,11 +64,16 @@ async function handleCron(req: NextRequest) {
     nextMonday.setHours(0, 0, 0, 0)
 
     const nextMondayStr = nextMonday.toISOString().split('T')[0]
+    const deliveryModeFilter = parseDeliveryMode(new URL(req.url).searchParams.get('deliveryMode'))
     console.log(`[Cron Timetable Scheduler] Triggered. Generating schedules for week starting ${nextMondayStr}`)
 
     // 2. Fetch all classes in timetable
     const classes = await prisma.class.findMany({
-      where: { dayOfWeek: { not: null }, timeSlot: { not: null } },
+      where: {
+        dayOfWeek: { not: null },
+        timeSlot: { not: null },
+        ...(deliveryModeFilter ? { defaultDeliveryMode: deliveryModeFilter } : {}),
+      },
       include: {
         tutor: { select: { name: true, phone: true } },
         additionalTutors: {
@@ -125,6 +131,7 @@ async function handleCron(req: NextRequest) {
       }
 
       // 4. Create Schedule
+      const isOnline = (c as { defaultDeliveryMode?: string }).defaultDeliveryMode === 'ONLINE'
       const schedule = await prisma.schedule.create({
         data: {
           classId: c.id,
@@ -132,7 +139,8 @@ async function handleCron(req: NextRequest) {
           startTime: start,
           endTime: end,
           topic: sessionTopic(c),
-          location: 'Sempoa Kreatif Pakong',
+          deliveryMode: isOnline ? 'ONLINE' : 'OFFLINE',
+          location: isOnline ? 'Kelas Online (LiveKit)' : 'Sempoa Kreatif Pakong',
           status: ScheduleStatus.PUBLISHED,
           publishedAt: new Date(),
           participants: {
@@ -163,6 +171,10 @@ async function handleCron(req: NextRequest) {
         year: 'numeric',
       })
       const timeStr = `${start} - ${end}`
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://mellyna-education.my.id'
+      const locationLine = isOnline
+        ? `💻 Kelas Online: ${appUrl}/live/${schedule.id}`
+        : '📍 Lokasi: Sempoa Kreatif Pakong'
 
       if (autoBroadcastEnabled) {
         Promise.resolve().then(async () => {
@@ -182,7 +194,7 @@ Berikut adalah jadwal belajar rutin untuk ${p.student.name}:
 🏫 Kelas: ${c.name}
 👨‍🏫 Tutor: ${tutorNames}
 🕐 Waktu: ${dateStr}, ${timeStr}
-📍 Lokasi: Sempoa Kreatif Pakong
+${locationLine}
 
 Sistem secara otomatis menjadwalkan ${p.student.name} untuk hadir. Jika berhalangan (sakit/izin), silakan hubungi kami dengan membalas pesan ini atau ajukan di portal akademik.
 
@@ -207,7 +219,7 @@ Mellyna Education`
 Jadwal mengajar rutin Anda telah diterbitkan secara otomatis dari Timetable:
 🏫 Kelas: ${c.name}
 🕐 Waktu: ${dateStr}, ${timeStr}
-📍 Lokasi: Sempoa Kreatif Pakong
+${locationLine}
 👥 Peserta (${schedule.participants.length} siswa): ${studentNames}
 
 Silakan konfirmasi kehadiran siswa setelah sesi selesai melalui portal tutor.

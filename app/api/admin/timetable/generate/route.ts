@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db'
 import { sendWhatsApp, sleep, randomDelay, getSessionStatus } from '@/lib/waha'
 import { DayOfWeek, ScheduleStatus } from '@prisma/client'
 import { sessionTopic } from '@/lib/main-program'
+import { parseDeliveryMode } from '@/lib/timetable-utils'
 
 const DAY_OFFSETS: Record<DayOfWeek, number> = {
   MONDAY: 0,
@@ -56,7 +57,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json()
-    const { startDate, selectedDays } = body
+    const { startDate, selectedDays, deliveryMode: rawDeliveryMode } = body
+    const deliveryMode = parseDeliveryMode(rawDeliveryMode)
     if (!startDate) {
       return NextResponse.json({ error: 'Tanggal wajib diisi.' }, { status: 400 })
     }
@@ -81,9 +83,13 @@ export async function POST(req: NextRequest) {
       console.warn(`[Timetable Generator] WAHA session not WORKING (${wahaStatus}). Schedules will be created but WA will not be sent.`)
     }
 
-    // 2. Load all classes with active timetable settings
+    // 2. Load all classes with active timetable settings (optionally filtered by deliveryMode)
     const classes = await prisma.class.findMany({
-      where: { dayOfWeek: { not: null, in: daysFilter }, timeSlot: { not: null } },
+      where: {
+        dayOfWeek: { not: null, in: daysFilter },
+        timeSlot: { not: null },
+        ...(deliveryMode ? { defaultDeliveryMode: deliveryMode } : {}),
+      },
       include: {
         tutor: { select: { name: true, phone: true } },
         additionalTutors: {
