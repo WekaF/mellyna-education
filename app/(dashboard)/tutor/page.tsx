@@ -103,6 +103,11 @@ export default async function TutorDashboardPage() {
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusColor[schedule.status]}`}>
                       {schedule.status}
                     </span>
+                    {schedule.deliveryMode === 'ONLINE' && schedule.status === 'PUBLISHED' && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 border border-sky-200">
+                        💻 Online Live
+                      </span>
+                    )}
                     {isNewlyPublished(schedule) && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 animate-pulse">
                         🆕 Baru
@@ -137,7 +142,15 @@ export default async function TutorDashboardPage() {
                     </p>
                   )}
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {schedule.deliveryMode === 'ONLINE' && schedule.status === 'PUBLISHED' && (
+                    <Link
+                      href={`/live/${schedule.id}`}
+                      className="text-sm font-semibold px-4 py-2 rounded-xl bg-sky-600 text-white hover:bg-sky-700 transition-colors cursor-pointer"
+                    >
+                      🎥 Mulai Kelas Live
+                    </Link>
+                  )}
                   <Link
                     href={`/tutor/attendance/${schedule.id}`}
                     className="text-sm font-semibold px-4 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors cursor-pointer"

@@ -38,6 +38,7 @@ export default async function AdminClassesPage() {
     id: cls.id,
     name: cls.name,
     mainProgram: cls.mainProgram,
+    defaultDeliveryMode: cls.defaultDeliveryMode,
     description: cls.description,
     tutor: cls.tutor,
     _count: cls._count,

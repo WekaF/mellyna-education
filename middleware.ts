@@ -25,5 +25,5 @@ export default withAuth(
 )
 
 export const config = {
-  matcher: ['/admin/:path*', '/tutor/:path*', '/parent/:path*'],
+  matcher: ['/admin/:path*', '/tutor/:path*', '/parent/:path*', '/live/:path*'],
 }

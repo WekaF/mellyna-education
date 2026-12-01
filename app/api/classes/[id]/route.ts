@@ -29,6 +29,7 @@ const updateClassSchema = z.object({
   additionalTutorIds: z.array(z.string()).optional(),
   dayOfWeek: z.nativeEnum(DayOfWeek).nullable().optional(),
   timeSlot: z.string().nullable().optional(),
+  defaultDeliveryMode: z.enum(['OFFLINE', 'ONLINE']).optional(),
 })
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

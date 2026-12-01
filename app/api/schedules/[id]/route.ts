@@ -11,6 +11,7 @@ const updateScheduleSchema = z.object({
   endTime: z.string().optional(),
   topic: z.string().optional(),
   location: z.string().optional(),
+  deliveryMode: z.enum(['OFFLINE', 'ONLINE']).optional(),
   status: z.enum(['DRAFT', 'PUBLISHED', 'COMPLETED', 'CANCELLED']).optional(),
 })
 

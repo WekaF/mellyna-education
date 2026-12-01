@@ -31,6 +31,7 @@ const createClassSchema = z.object({
   additionalTutorIds: z.array(z.string()).optional(),
   dayOfWeek: z.nativeEnum(DayOfWeek).nullable().optional(),
   timeSlot: z.string().nullable().optional(),
+  defaultDeliveryMode: z.enum(['OFFLINE', 'ONLINE']).optional(),
 })
 
 export async function GET(req: NextRequest) {
@@ -86,6 +87,7 @@ export async function POST(req: NextRequest) {
     const created = await tx.class.create({
       data: {
         ...classData,
+        defaultDeliveryMode: classData.defaultDeliveryMode ?? 'OFFLINE',
         mainProgram,
         programs: {
           create: programs.map(program => ({ program })),

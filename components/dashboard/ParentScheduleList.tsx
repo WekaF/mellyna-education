@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
+import Link from 'next/link'
 import { Calendar, Clock, FileText } from 'lucide-react'
 import { StarRating } from '@/components/ui/star-rating'
 
@@ -16,6 +17,8 @@ interface Schedule {
   endTime: string
   topic: string | null
   location: string | null
+  deliveryMode?: 'OFFLINE' | 'ONLINE'
+  status?: string
   class: {
     name: string
     tutor: { name: string }
@@ -87,6 +90,11 @@ export default function ParentScheduleList({ schedules }: ParentScheduleListProp
               year: 'numeric',
             })
 
+            const isOnlineLive =
+              s.deliveryMode === 'ONLINE' &&
+              s.status !== 'CANCELLED' &&
+              s.status !== 'DRAFT'
+
             return (
               <div
                 key={s.id}
@@ -98,9 +106,16 @@ export default function ParentScheduleList({ schedules }: ParentScheduleListProp
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h3 className="font-extrabold text-sm text-slate-800 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                        {s.class.name}
-                      </h3>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-extrabold text-sm text-slate-800 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                          {s.class.name}
+                        </h3>
+                        {isOnlineLive && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-300">
+                            💻 Kelas Online
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-450 dark:text-slate-400 font-medium mt-0.5">
                         Tutor: {s.class.tutor.name}
                       </p>
@@ -123,6 +138,17 @@ export default function ParentScheduleList({ schedules }: ParentScheduleListProp
                       </div>
                     )}
                   </div>
+
+                  {isOnlineLive && (
+                    <div className="pt-1">
+                      <Link
+                        href={`/live/${s.id}`}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3.5 py-2 shadow-xs transition-colors"
+                      >
+                        🎥 Masuk Kelas Live
+                      </Link>
+                    </div>
+                  )}
                 </div>
 
                 {/* Enrolled Children Mapping */}

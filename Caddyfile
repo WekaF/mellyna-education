@@ -25,3 +25,13 @@ minio.mellyna-education.my.id {
 whatdesks.mellyna-education.my.id {
     reverse_proxy whatdesks-frontend:80
 }
+
+live.mellyna-education.my.id {
+    reverse_proxy livekit:7880
+}
+
+turn.mellyna-education.my.id {
+    respond "TURN TLS endpoint" 200
+}
+
+import /etc/caddy/extra/*.caddy

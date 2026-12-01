@@ -17,6 +17,7 @@ export default async function AdminSchedulesPage() {
       select: {
         id: true,
         name: true,
+        defaultDeliveryMode: true,
         tutor: { select: { name: true } },
       },
       orderBy: { name: 'asc' },
@@ -29,6 +30,7 @@ export default async function AdminSchedulesPage() {
     startTime: s.startTime,
     endTime: s.endTime,
     topic: s.topic,
+    deliveryMode: s.deliveryMode,
     status: s.status,
     class: {
       name: s.class.name,

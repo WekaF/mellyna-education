@@ -62,21 +62,22 @@ model Student {
 }
 
 model Class {
-  id               String         @id @default(cuid())
-  name             String
-  description      String?
-  tutorId          String
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  dayOfWeek        DayOfWeek?
-  timeSlot         String?
-  mainProgram      String?
-  mainProgramRef   MainProgram?   @relation(fields: [mainProgram], references: [code], onDelete: Restrict, onUpdate: Cascade)
-  tutor            User           @relation("TutorClasses", fields: [tutorId], references: [id])
-  programs         ClassProgram[]
-  additionalTutors ClassTutor[]   @relation("AdditionalTutors")
-  enrollments      Enrollment[]
-  schedules        Schedule[]
+  id                  String         @id @default(cuid())
+  name                String
+  description         String?
+  tutorId             String
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  dayOfWeek           DayOfWeek?
+  timeSlot            String?
+  mainProgram         String?
+  defaultDeliveryMode DeliveryMode   @default(OFFLINE)
+  mainProgramRef      MainProgram?   @relation(fields: [mainProgram], references: [code], onDelete: Restrict, onUpdate: Cascade)
+  tutor               User           @relation("TutorClasses", fields: [tutorId], references: [id])
+  programs            ClassProgram[]
+  additionalTutors    ClassTutor[]   @relation("AdditionalTutors")
+  enrollments         Enrollment[]
+  schedules           Schedule[]
 }
 
 model MainProgram {
@@ -147,6 +148,9 @@ model Schedule {
   endTime               String
   topic                 String?
   location              String?
+  deliveryMode          DeliveryMode          @default(OFFLINE)
+  liveStartedAt         DateTime?
+  liveEndedAt           DateTime?
   status                ScheduleStatus        @default(DRAFT)
   publishedAt           DateTime?
   createdAt             DateTime              @default(now())
@@ -161,8 +165,24 @@ model Schedule {
   participants          ScheduleParticipant[]
   tutorCheckIns         TutorCheckIn[]
   reportAccessRequests  ReportAccessRequest[]
+  liveSessionLogs       LiveSessionLog[]
 
   @@index([recurrenceGroupId])
+}
+
+model LiveSessionLog {
+  id          String    @id @default(cuid())
+  scheduleId  String
+  userId      String
+  studentId   String?
+  role        Role
+  joinedAt    DateTime  @default(now())
+  leftAt      DateTime?
+  durationSec Int       @default(0)
+  schedule    Schedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([scheduleId, userId])
+  @@index([scheduleId, studentId])
 }
 
 model Attendance {
@@ -508,6 +528,11 @@ enum Role {
   ADMIN
   TUTOR
   PARENT
+}
+
+enum DeliveryMode {
+  OFFLINE
+  ONLINE
 }
 
 enum ScheduleStatus {
