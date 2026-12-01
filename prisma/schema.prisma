@@ -70,6 +70,7 @@ model Class {
   updatedAt           DateTime       @updatedAt
   dayOfWeek           DayOfWeek?
   timeSlot            String?
+  durationMinutes     Int            @default(60)
   mainProgram         String?
   defaultDeliveryMode DeliveryMode   @default(OFFLINE)
   mainProgramRef      MainProgram?   @relation(fields: [mainProgram], references: [code], onDelete: Restrict, onUpdate: Cascade)

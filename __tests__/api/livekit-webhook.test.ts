@@ -259,7 +259,10 @@ describe('POST /api/webhooks/livekit', () => {
     expect(prisma.attendance.create).not.toHaveBeenCalled()
   })
 
-  it('sets Schedule.liveEndedAt on room_finished', async () => {
+  it('sets Schedule.liveEndedAt and closes dangling open logs on room_finished', async () => {
+    ;(prisma.liveSessionLog.findMany as jest.Mock).mockResolvedValue([
+      { id: 'open-log-1', joinedAt: new Date(Date.now() - 90 * 1000) },
+    ])
     ;(verifyLiveKitWebhook as jest.Mock).mockResolvedValue({
       event: 'room_finished',
       room: { name: 'schedule-s1' },
@@ -267,9 +270,35 @@ describe('POST /api/webhooks/livekit', () => {
 
     const res = await POST(makeReq())
     expect(res.status).toBe(200)
+    expect(prisma.liveSessionLog.update).toHaveBeenCalledWith({
+      where: { id: 'open-log-1' },
+      data: { leftAt: expect.any(Date), durationSec: expect.any(Number) },
+    })
     expect(prisma.schedule.update).toHaveBeenCalledWith({
       where: { id: 's1' },
       data: { liveEndedAt: expect.any(Date) },
+    })
+  })
+
+  it('sets liveStartedAt when ADMIN or SUPER_ADMIN host joins first', async () => {
+    ;(verifyLiveKitWebhook as jest.Mock).mockResolvedValue({
+      event: 'participant_joined',
+      room: { name: 'schedule-s1' },
+      participant: {
+        metadata: JSON.stringify({
+          userId: 'a1',
+          studentId: null,
+          role: 'SUPER_ADMIN',
+          displayName: 'Admin Utama',
+        }),
+      },
+    })
+
+    const res = await POST(makeReq())
+    expect(res.status).toBe(200)
+    expect(prisma.schedule.update).toHaveBeenCalledWith({
+      where: { id: 's1' },
+      data: { liveStartedAt: expect.any(Date) },
     })
   })
 })

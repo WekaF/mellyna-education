@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db'
 import { sendWhatsApp, sleep, randomDelay } from '@/lib/waha'
 import { DayOfWeek, ScheduleStatus } from '@prisma/client'
 import { sessionTopic } from '@/lib/main-program'
-import { parseDeliveryMode } from '@/lib/timetable-utils'
+import { computeEndTime, parseDeliveryMode } from '@/lib/timetable-utils'
 
 const DAY_OFFSETS: Record<DayOfWeek, number> = {
   MONDAY: 0,
@@ -13,27 +13,6 @@ const DAY_OFFSETS: Record<DayOfWeek, number> = {
   FRIDAY: 4,
   SATURDAY: 5,
   SUNDAY: 6,
-}
-
-function getTimeRange(slot: string): { start: string; end: string } {
-  if (slot.includes(':')) {
-    const [h, m] = slot.split(':').map(Number)
-    const totalMins = h * 60 + m + 60
-    const endH = Math.floor(totalMins / 60) % 24
-    const endM = totalMins % 60
-    return {
-      start: slot,
-      end: `${endH.toString().padStart(2, '0')}:${endM.toString().padStart(2, '0')}`,
-    }
-  }
-  const mapping: Record<string, { start: string; end: string }> = {
-    'JAM 1': { start: '13:00', end: '14:00' },
-    'JAM 2': { start: '14:00', end: '15:00' },
-    'JAM 3': { start: '15:00', end: '16:00' },
-    'JAM 4': { start: '16:00', end: '17:00' },
-    'JAM 7': { start: '19:00', end: '20:00' },
-  }
-  return mapping[slot] ?? { start: '08:00', end: '09:00' }
 }
 
 export async function GET(req: NextRequest) {
@@ -113,7 +92,10 @@ async function handleCron(req: NextRequest) {
       scheduleDate.setDate(scheduleDate.getDate() + offset)
       scheduleDate.setHours(0, 0, 0, 0)
 
-      const { start, end } = getTimeRange(c.timeSlot!)
+      const { start, end } = computeEndTime(
+        c.timeSlot!,
+        (c as { durationMinutes?: number | null }).durationMinutes,
+      )
 
       // 3. Prevent duplicate creation
       const existing = await prisma.schedule.findFirst({

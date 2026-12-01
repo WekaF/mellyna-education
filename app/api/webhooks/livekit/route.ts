@@ -3,6 +3,7 @@ import { Role } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import {
   extractScheduleIdFromRoomName,
+  isLiveHostRole,
   LiveParticipantMetadata,
   verifyLiveKitWebhook,
 } from '@/lib/livekit'
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
         },
       })
 
-      if (meta.role === 'TUTOR' && !schedule.liveStartedAt) {
+      if (isLiveHostRole(meta.role) && !schedule.liveStartedAt) {
         await prisma.schedule.update({
           where: { id: scheduleId },
           data: { liveStartedAt: now },
@@ -148,9 +149,27 @@ export async function POST(req: NextRequest) {
     }
 
     case 'room_finished': {
+      const finishedAt = new Date()
+      const openLogs =
+        (await prisma.liveSessionLog.findMany({
+          where: { scheduleId, leftAt: null },
+          select: { id: true, joinedAt: true },
+        })) ?? []
+
+      for (const openLog of openLogs) {
+        const durationSec = Math.max(
+          0,
+          Math.floor((finishedAt.getTime() - new Date(openLog.joinedAt).getTime()) / 1000),
+        )
+        await prisma.liveSessionLog.update({
+          where: { id: openLog.id },
+          data: { leftAt: finishedAt, durationSec },
+        })
+      }
+
       await prisma.schedule.update({
         where: { id: scheduleId },
-        data: { liveEndedAt: new Date() },
+        data: { liveEndedAt: finishedAt },
       })
       break
     }

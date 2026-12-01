@@ -20,6 +20,23 @@ const classListInclude = {
       student: { select: { id: true, name: true, grade: true } },
     },
   },
+  schedules: {
+    where: { deliveryMode: 'ONLINE' as const, status: { not: 'CANCELLED' as const } },
+    orderBy: [{ date: 'desc' as const }, { startTime: 'desc' as const }],
+    take: 3,
+    select: {
+      id: true,
+      date: true,
+      startTime: true,
+      endTime: true,
+      status: true,
+      liveStartedAt: true,
+      liveEndedAt: true,
+      liveSessionLogs: {
+        select: { durationSec: true },
+      },
+    },
+  },
 }
 
 const createClassSchema = z.object({
@@ -31,6 +48,7 @@ const createClassSchema = z.object({
   additionalTutorIds: z.array(z.string()).optional(),
   dayOfWeek: z.nativeEnum(DayOfWeek).nullable().optional(),
   timeSlot: z.string().nullable().optional(),
+  durationMinutes: z.number().int().min(15).max(240).optional(),
   defaultDeliveryMode: z.enum(['OFFLINE', 'ONLINE']).optional(),
 })
 

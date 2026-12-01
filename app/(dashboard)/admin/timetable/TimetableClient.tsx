@@ -1,9 +1,15 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { Plus, Edit, Users, Trash2, CalendarPlus, X, Check, Search, Sparkles, Send, Clock, User, Info } from 'lucide-react'
+import { Plus, Edit, Users, Trash2, CalendarPlus, X, Check, Search, Sparkles, Send, Clock, User, Info, Copy, ExternalLink, History } from 'lucide-react'
 import { useConfirm } from '@/lib/hooks/use-confirm'
-import { filterClassesByDeliveryMode, type TimetableDeliveryMode } from '@/lib/timetable-utils'
+import {
+  DURATION_OPTIONS,
+  computeEndTime,
+  filterClassesByDeliveryMode,
+  summarizeLiveSession,
+  type TimetableDeliveryMode,
+} from '@/lib/timetable-utils'
 
 type DayOfWeek = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
 
@@ -43,6 +49,41 @@ function slotEndTime(start: string): string {
   return `${endH.toString().padStart(2, '0')}:${endM.toString().padStart(2, '0')}`
 }
 
+interface SchedulePreview {
+  id: string
+  date: string
+  startTime: string
+  endTime: string
+  status: string
+  liveStartedAt: string | null
+  liveEndedAt: string | null
+  liveSessionLogs?: Array<{ durationSec: number }>
+}
+
+interface LiveLogEntry {
+  id: string
+  role: string
+  participantName: string
+  joinedAt: string
+  leftAt: string | null
+  durationSec: number
+  durationLabel: string
+}
+
+interface LiveScheduleHistory {
+  id: string
+  date: string
+  startTime: string
+  endTime: string
+  status: string
+  livePath: string
+  liveStartedAt: string | null
+  liveEndedAt: string | null
+  summaryDurationSec: number
+  summaryLabel: string | null
+  logs: LiveLogEntry[]
+}
+
 interface ClassModel {
   id: string
   name: string
@@ -52,10 +93,12 @@ interface ClassModel {
   description: string | null
   dayOfWeek: DayOfWeek | null
   timeSlot: string | null
+  durationMinutes?: number
   tutorId: string
   tutor: { id: string; name: string }
   additionalTutors?: { tutor: { id: string; name: string } }[]
   enrollments: { id: string; studentId: string; student: { id: string; name: string; grade: string | null } }[]
+  schedules?: SchedulePreview[]
 }
 
 interface Tutor {
@@ -116,7 +159,13 @@ export default function TimetableClient({
     description: '',
     dayOfWeek: '' as DayOfWeek | '',
     timeSlot: '',
+    durationMinutes: 60,
   })
+  const [copiedScheduleId, setCopiedScheduleId] = useState<string | null>(null)
+  const [historyClass, setHistoryClass] = useState<ClassModel | null>(null)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  const [historySchedules, setHistorySchedules] = useState<LiveScheduleHistory[]>([])
   const [mode, setMode] = useState<'select' | 'new'>('select')
   const [selectedExistingClassId, setSelectedExistingClassId] = useState('')
   const [classSearch, setClassSearch] = useState('')
@@ -286,6 +335,39 @@ export default function TimetableClient({
   const mainProgramName = useMemo(() => new Map(mainPrograms.map(m => [m.code, m.name])), [mainPrograms])
 
   // Class Form Handlers
+  const handleCopyLiveLink = async (scheduleId: string) => {
+    const fullUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/live/${scheduleId}`
+        : `/live/${scheduleId}`
+    try {
+      await navigator.clipboard.writeText(fullUrl)
+      setCopiedScheduleId(scheduleId)
+      setTimeout(() => setCopiedScheduleId((prev) => (prev === scheduleId ? null : prev)), 2000)
+    } catch {
+      setError(`Gagal menyalin link. Salin manual: ${fullUrl}`)
+    }
+  }
+
+  const handleOpenLiveHistory = async (cls: ClassModel) => {
+    setHistoryClass(cls)
+    setHistoryLoading(true)
+    setHistoryError(null)
+    setHistorySchedules([])
+    try {
+      const res = await fetch(`/api/admin/timetable/live-logs?classId=${encodeURIComponent(cls.id)}`)
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal memuat riwayat sesi live.')
+      }
+      setHistorySchedules(data.schedules ?? [])
+    } catch (err: any) {
+      setHistoryError(err.message || 'Gagal memuat riwayat sesi live.')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
   const handleOpenAddModal = (day: DayOfWeek, slot: string) => {
     setSelectedClass(null)
     setMode('select')
@@ -298,6 +380,7 @@ export default function TimetableClient({
       description: '',
       dayOfWeek: day,
       timeSlot: slot,
+      durationMinutes: 60,
     })
     setShowClassModal(true)
   }
@@ -313,6 +396,7 @@ export default function TimetableClient({
       description: cls.description || '',
       dayOfWeek: cls.dayOfWeek || '',
       timeSlot: cls.timeSlot || '',
+      durationMinutes: cls.durationMinutes ?? 60,
     })
     setShowClassModal(true)
   }
@@ -350,6 +434,7 @@ export default function TimetableClient({
               description: classForm.description,
               dayOfWeek: classForm.dayOfWeek,
               timeSlot: classForm.timeSlot,
+              durationMinutes: classForm.durationMinutes,
               defaultDeliveryMode: deliveryMode,
             }),
           })
@@ -361,6 +446,7 @@ export default function TimetableClient({
             body: JSON.stringify({
               dayOfWeek: classForm.dayOfWeek,
               timeSlot: classForm.timeSlot,
+              durationMinutes: classForm.durationMinutes,
             }),
           })
         }
@@ -518,6 +604,7 @@ export default function TimetableClient({
       }
 
       setShowGenerateModal(false)
+      await fetchData()
       if (data.wahaStatus !== 'WORKING') {
         setError(`⚠️ WhatDesks ${data.wahaStatus}: ${data.message}`)
       } else {
@@ -574,6 +661,7 @@ export default function TimetableClient({
                 description: '',
                 dayOfWeek: 'MONDAY',
                 timeSlot: '08:00',
+                durationMinutes: 60,
               })
               setShowClassModal(true)
             }}
@@ -652,52 +740,120 @@ export default function TimetableClient({
                   const cellClasses = grid[day.key]?.[slot] ?? []
                   return (
                     <td key={day.key} className="p-2 align-top border-r border-slate-200 dark:border-slate-800 last:border-r-0 min-w-[130px] group relative">
-                      {cellClasses.map(cls => (
-                        <div
-                          key={cls.id}
-                          className="group/card relative bg-white dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-800 transition-all mb-2 last:mb-0 duration-200"
-                        >
-                          <div className="flex justify-between items-start gap-1">
-                            <div className="flex flex-wrap gap-0.5">
-                              {cls.programs.map(({ program }) => (
-                                <span key={program} className={`inline-block px-1.5 py-0.5 rounded-md text-[9px] font-bold tracking-wide uppercase ${PROGRAM_COLORS[program] ?? 'bg-slate-100 text-slate-800'}`}>
-                                  {program}
-                                </span>
-                              ))}
-                            </div>
-                            <div className="flex gap-1">
-                              <button
-                                onClick={() => handleOpenEditModal(cls)}
-                                title="Ubah Kelas"
-                                className="p-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 hover:text-indigo-600 transition-colors cursor-pointer"
-                              >
-                                <Edit className="h-2.5 w-2.5" />
-                              </button>
-                            </div>
-                          </div>
-                          <h4 className="font-bold text-slate-800 dark:text-slate-200 mt-1.5 text-[11px] leading-tight">
-                            {cls.name}
-                          </h4>
-                          <div className="text-[9px] text-slate-400 dark:text-slate-500 font-semibold mt-0.5 flex items-center gap-1 flex-wrap">
-                            <User className="h-2.5 w-2.5 opacity-60 shrink-0" />
-                            {[cls.tutor.name, ...(cls.additionalTutors ?? []).map(at => at.tutor.name)].join(', ')}
-                          </div>
-                          <button
-                            onClick={() => {
-                              setEnrollClass(cls)
-                              setStudentSearch('')
-                              setEnrollError(null)
-                              setShowEnrollModal(true)
-                            }}
-                            className="mt-2 pt-1 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center text-[10px] w-full cursor-pointer hover:opacity-80 transition-opacity"
+                      {cellClasses.map(cls => {
+                        const range = computeEndTime(slot, cls.durationMinutes)
+                        const latestSchedule = isOnlineMode ? cls.schedules?.[0] : undefined
+                        const liveSummary = latestSchedule ? summarizeLiveSession(latestSchedule) : null
+                        return (
+                          <div
+                            key={cls.id}
+                            className="group/card relative bg-white dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-800 transition-all mb-2 last:mb-0 duration-200"
                           >
-                            <span className="text-slate-400 dark:text-slate-500 font-medium">👥 Kelola Siswa</span>
-                            <span className="font-bold text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30">
-                              {cls.enrollments.length}
-                            </span>
-                          </button>
-                        </div>
-                      ))}
+                            <div className="flex justify-between items-start gap-1">
+                              <div className="flex flex-wrap gap-0.5">
+                                {cls.programs.map(({ program }) => (
+                                  <span key={program} className={`inline-block px-1.5 py-0.5 rounded-md text-[9px] font-bold tracking-wide uppercase ${PROGRAM_COLORS[program] ?? 'bg-slate-100 text-slate-800'}`}>
+                                    {program}
+                                  </span>
+                                ))}
+                              </div>
+                              <div className="flex gap-1">
+                                <button
+                                  onClick={() => handleOpenEditModal(cls)}
+                                  title="Ubah Kelas"
+                                  className="p-1 rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-600 dark:text-slate-300 hover:text-indigo-600 transition-colors cursor-pointer"
+                                >
+                                  <Edit className="h-2.5 w-2.5" />
+                                </button>
+                              </div>
+                            </div>
+                            <h4 className="font-bold text-slate-800 dark:text-slate-200 mt-1.5 text-[11px] leading-tight">
+                              {cls.name}
+                            </h4>
+                            <div className="text-[9px] text-slate-500 dark:text-slate-400 font-medium mt-0.5 tabular-nums">
+                              {range.start} – {range.end} ({range.durationMinutes} mnt)
+                            </div>
+                            <div className="text-[9px] text-slate-400 dark:text-slate-500 font-semibold mt-0.5 flex items-center gap-1 flex-wrap">
+                              <User className="h-2.5 w-2.5 opacity-60 shrink-0" />
+                              {[cls.tutor.name, ...(cls.additionalTutors ?? []).map(at => at.tutor.name)].join(', ')}
+                            </div>
+
+                            {isOnlineMode && (
+                              <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-700/70 space-y-1 text-[10px]">
+                                {latestSchedule ? (
+                                  <>
+                                    <div className="flex items-center justify-between gap-1 text-[9px] text-slate-500 dark:text-slate-400">
+                                      <span className="truncate font-medium">
+                                        {new Date(latestSchedule.date).toLocaleDateString('id-ID', {
+                                          day: 'numeric',
+                                          month: 'short',
+                                          timeZone: 'Asia/Jakarta',
+                                        })}
+                                      </span>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCopyLiveLink(latestSchedule.id)}
+                                          title="Salin link kelas online"
+                                          className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700 hover:bg-slate-200 dark:bg-slate-700 dark:text-slate-200 cursor-pointer"
+                                        >
+                                          {copiedScheduleId === latestSchedule.id ? (
+                                            <>
+                                              <Check className="h-2.5 w-2.5 text-emerald-600" /> Disalin
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Copy className="h-2.5 w-2.5" /> Link
+                                            </>
+                                          )}
+                                        </button>
+                                        <a
+                                          href={`/live/${latestSchedule.id}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          title="Buka ruang kelas live"
+                                          className="inline-flex items-center gap-0.5 rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-[#1A56DB] hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300"
+                                        >
+                                          <ExternalLink className="h-2.5 w-2.5" /> Buka
+                                        </a>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-1 text-[9px]">
+                                      <span className={liveSummary?.label ? 'font-semibold text-emerald-700 dark:text-emerald-400' : 'text-slate-400'}>
+                                        {liveSummary?.label ? `Live: ${liveSummary.label}` : 'Belum live'}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenLiveHistory(cls)}
+                                        className="inline-flex items-center gap-0.5 font-semibold text-indigo-600 hover:underline dark:text-indigo-400 cursor-pointer"
+                                      >
+                                        <History className="h-2.5 w-2.5" /> Riwayat
+                                      </button>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div className="text-[9px] text-slate-400">Belum ada jadwal dirilis</div>
+                                )}
+                              </div>
+                            )}
+
+                            <button
+                              onClick={() => {
+                                setEnrollClass(cls)
+                                setStudentSearch('')
+                                setEnrollError(null)
+                                setShowEnrollModal(true)
+                              }}
+                              className="mt-2 pt-1 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center text-[10px] w-full cursor-pointer hover:opacity-80 transition-opacity"
+                            >
+                              <span className="text-slate-400 dark:text-slate-500 font-medium">👥 Kelola Siswa</span>
+                              <span className="font-bold text-indigo-600 dark:text-indigo-400 px-1.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30">
+                                {cls.enrollments.length}
+                              </span>
+                            </button>
+                          </div>
+                        )
+                      })}
 
                       {/* Hover action to add directly */}
                       <button
@@ -815,6 +971,7 @@ export default function TimetableClient({
                             description: match.description || '',
                             dayOfWeek: classForm.dayOfWeek,
                             timeSlot: classForm.timeSlot,
+                            durationMinutes: match.durationMinutes ?? 60,
                           })
                         }
                       }}
@@ -964,15 +1121,15 @@ export default function TimetableClient({
                 </div>
               )}
 
-              {/* Day & Time Slot (Always Shown) */}
-              <div className="grid grid-cols-2 gap-4 border-t border-slate-100 dark:border-slate-800/80 pt-4">
+              {/* Day, Time Slot & Duration (Always Shown) */}
+              <div className="grid grid-cols-3 gap-3 border-t border-slate-100 dark:border-slate-800/80 pt-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Hari *</label>
                   <select
                     required
                     value={classForm.dayOfWeek}
                     onChange={(e) => setClassForm({ ...classForm, dayOfWeek: e.target.value as DayOfWeek })}
-                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:border-indigo-500 bg-white"
+                    className="w-full px-3 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:border-indigo-500 bg-white"
                   >
                     <option value="">Pilih Hari</option>
                     {DAYS.map(d => (
@@ -981,12 +1138,12 @@ export default function TimetableClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Jam Sesi *</label>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Jam Mulai *</label>
                   <select
                     required
                     value={classForm.timeSlot}
                     onChange={(e) => setClassForm({ ...classForm, timeSlot: e.target.value })}
-                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:border-indigo-500 bg-white"
+                    className="w-full px-3 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:border-indigo-500 bg-white"
                   >
                     <option value="">Pilih Jam</option>
                     {TIME_SLOTS.map(t => (
@@ -994,7 +1151,29 @@ export default function TimetableClient({
                     ))}
                   </select>
                 </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Durasi *</label>
+                  <select
+                    required
+                    value={classForm.durationMinutes}
+                    onChange={(e) => setClassForm({ ...classForm, durationMinutes: Number(e.target.value) })}
+                    className="w-full px-3 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 dark:bg-slate-800 dark:text-white text-sm focus:outline-none focus:border-indigo-500 bg-white"
+                  >
+                    {DURATION_OPTIONS.map(mins => (
+                      <option key={mins} value={mins}>{mins} menit</option>
+                    ))}
+                  </select>
+                </div>
               </div>
+              {classForm.timeSlot && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Sesi dijadwalkan pukul{' '}
+                  <strong className="text-slate-700 dark:text-slate-200">
+                    {computeEndTime(classForm.timeSlot, classForm.durationMinutes).start} –{' '}
+                    {computeEndTime(classForm.timeSlot, classForm.durationMinutes).end} WIB
+                  </strong>
+                </p>
+              )}
 
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-2 justify-between">
                 {selectedClass ? (
@@ -1297,6 +1476,146 @@ export default function TimetableClient({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 5: RIWAYAT LINK & DURASI SESI LIVE */}
+      {historyClass && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
+          <div className="bg-white dark:bg-slate-900 border dark:border-slate-800 rounded-3xl shadow-xl w-full max-w-2xl overflow-hidden animate-scaleIn flex flex-col max-h-[85vh]">
+            <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50 dark:bg-slate-800/40">
+              <div>
+                <h3 className="font-extrabold text-slate-800 dark:text-white text-sm flex items-center gap-2">
+                  <History className="h-4 w-4 text-[#1A56DB]" />
+                  Rekam Link &amp; Durasi Live: {historyClass.name}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Catatan otomatis dari ruang kelas LiveKit (waktu masuk, keluar, &amp; lama sesi).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryClass(null)}
+                className="p-1 rounded-full hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 flex-1">
+              {historyLoading ? (
+                <div className="py-10 text-center text-sm text-slate-500">Memuat riwayat sesi...</div>
+              ) : historyError ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                  {historyError}
+                </div>
+              ) : historySchedules.length === 0 ? (
+                <div className="py-10 text-center text-sm text-slate-500">
+                  Belum ada jadwal online yang dirilis untuk kelas ini.
+                </div>
+              ) : (
+                historySchedules.map((sch) => (
+                  <div
+                    key={sch.id}
+                    className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold text-slate-800 dark:text-white">
+                          {new Date(sch.date).toLocaleDateString('id-ID', {
+                            weekday: 'long',
+                            day: 'numeric',
+                            month: 'long',
+                            year: 'numeric',
+                            timeZone: 'Asia/Jakarta',
+                          })}{' '}
+                          · {sch.startTime}–{sch.endTime} WIB
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          Link: <code className="text-[11px] text-[#1A56DB] dark:text-blue-400">{sch.livePath}</code>
+                          {' · '}
+                          <span className={sch.summaryLabel ? 'font-semibold text-emerald-600 dark:text-emerald-400' : ''}>
+                            {sch.summaryLabel ? `Durasi terekam: ${sch.summaryLabel}` : 'Belum ada aktivitas live'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyLiveLink(sch.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                        >
+                          {copiedScheduleId === sch.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-600" /> Tersalin
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" /> Salin Link
+                            </>
+                          )}
+                        </button>
+                        <a
+                          href={sch.livePath}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#1A56DB] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1545B3]"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" /> Buka
+                        </a>
+                      </div>
+                    </div>
+
+                    {sch.logs.length > 0 && (
+                      <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400">
+                            <tr>
+                              <th className="px-3 py-2 font-semibold">Peserta</th>
+                              <th className="px-3 py-2 font-semibold">Peran</th>
+                              <th className="px-3 py-2 font-semibold">Masuk</th>
+                              <th className="px-3 py-2 font-semibold">Keluar</th>
+                              <th className="px-3 py-2 font-semibold">Durasi</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                            {sch.logs.map((log) => (
+                              <tr key={log.id} className="text-slate-700 dark:text-slate-300">
+                                <td className="px-3 py-2 font-medium">{log.participantName}</td>
+                                <td className="px-3 py-2">{log.role}</td>
+                                <td className="px-3 py-2 tabular-nums">
+                                  {new Date(log.joinedAt).toLocaleTimeString('id-ID', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    second: '2-digit',
+                                    timeZone: 'Asia/Jakarta',
+                                  })}
+                                </td>
+                                <td className="px-3 py-2 tabular-nums">
+                                  {log.leftAt
+                                    ? new Date(log.leftAt).toLocaleTimeString('id-ID', {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                        second: '2-digit',
+                                        timeZone: 'Asia/Jakarta',
+                                      })
+                                    : 'Masih di ruang'}
+                                </td>
+                                <td className="px-3 py-2 font-semibold tabular-nums">
+                                  {log.durationLabel}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       )}

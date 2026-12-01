@@ -30,6 +30,27 @@ export async function loadTimetablePageData(deliveryMode: TimetableDeliveryMode)
             tutor: { select: { id: true, name: true } },
           },
         },
+        ...(deliveryMode === 'ONLINE'
+          ? {
+              schedules: {
+                where: { deliveryMode: 'ONLINE', status: { not: 'CANCELLED' } },
+                orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
+                take: 3,
+                select: {
+                  id: true,
+                  date: true,
+                  startTime: true,
+                  endTime: true,
+                  status: true,
+                  liveStartedAt: true,
+                  liveEndedAt: true,
+                  liveSessionLogs: {
+                    select: { durationSec: true },
+                  },
+                },
+              },
+            }
+          : {}),
       },
       orderBy: { createdAt: 'desc' },
     }),

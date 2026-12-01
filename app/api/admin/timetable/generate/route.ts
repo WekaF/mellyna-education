@@ -5,7 +5,7 @@ import { prisma } from '@/lib/db'
 import { sendWhatsApp, sleep, randomDelay, getSessionStatus } from '@/lib/waha'
 import { DayOfWeek, ScheduleStatus } from '@prisma/client'
 import { sessionTopic } from '@/lib/main-program'
-import { parseDeliveryMode } from '@/lib/timetable-utils'
+import { computeEndTime, parseDeliveryMode } from '@/lib/timetable-utils'
 
 const DAY_OFFSETS: Record<DayOfWeek, number> = {
   MONDAY: 0,
@@ -26,27 +26,6 @@ function getMondayOfWeek(date: Date): Date {
   d.setUTCDate(d.getUTCDate() - daysBack)
   d.setUTCHours(0, 0, 0, 0)
   return d
-}
-
-function getTimeRange(slot: string): { start: string; end: string } {
-  if (slot.includes(':')) {
-    const [h, m] = slot.split(':').map(Number)
-    const totalMins = h * 60 + m + 60
-    const endH = Math.floor(totalMins / 60) % 24
-    const endM = totalMins % 60
-    return {
-      start: slot,
-      end: `${endH.toString().padStart(2, '0')}:${endM.toString().padStart(2, '0')}`,
-    }
-  }
-  const mapping: Record<string, { start: string; end: string }> = {
-    'JAM 1': { start: '13:00', end: '14:00' },
-    'JAM 2': { start: '14:00', end: '15:00' },
-    'JAM 3': { start: '15:00', end: '16:00' },
-    'JAM 4': { start: '16:00', end: '17:00' },
-    'JAM 7': { start: '19:00', end: '20:00' },
-  }
-  return mapping[slot] ?? { start: '08:00', end: '09:00' }
 }
 
 export async function POST(req: NextRequest) {
@@ -120,7 +99,7 @@ export async function POST(req: NextRequest) {
       scheduleDate.setUTCDate(scheduleDate.getUTCDate() + offset)
       scheduleDate.setUTCHours(0, 0, 0, 0)
 
-      const { start, end } = getTimeRange(c.timeSlot!)
+      const { start, end } = computeEndTime(c.timeSlot!, c.durationMinutes)
 
       // 3. Check if a schedule already exists for this class on this date to prevent duplication
       const existing = await prisma.schedule.findFirst({

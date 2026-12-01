@@ -29,6 +29,7 @@ const updateClassSchema = z.object({
   additionalTutorIds: z.array(z.string()).optional(),
   dayOfWeek: z.nativeEnum(DayOfWeek).nullable().optional(),
   timeSlot: z.string().nullable().optional(),
+  durationMinutes: z.number().int().min(15).max(240).optional(),
   defaultDeliveryMode: z.enum(['OFFLINE', 'ONLINE']).optional(),
 })
 
