@@ -18,7 +18,8 @@ import {
   type WidgetState,
 } from '@livekit/components-react'
 import { ConnectionState, Track, type Participant } from 'livekit-client'
-import { PenTool, Monitor, PencilLine, Lock } from 'lucide-react'
+import { PenTool, Monitor, MonitorUp, MonitorOff, PencilLine, Lock } from 'lucide-react'
+import { toggleScreenShareSafely } from '@/lib/screen-share'
 import {
   BOARD_COLORS,
   BRUSH_WIDTHS,
@@ -42,6 +43,7 @@ import BoardToolbar from '@/components/live/BoardToolbar'
 
 interface ClassroomStageProps {
   isHost: boolean
+  onDeviceError?: (message: string) => void
 }
 
 type StageMode = 'whiteboard' | 'screenshare'
@@ -56,10 +58,11 @@ function isRemoteParticipantHost(participant?: Participant): boolean {
   }
 }
 
-export default function ClassroomStage({ isHost }: ClassroomStageProps) {
+export default function ClassroomStage({ isHost, onDeviceError }: ClassroomStageProps) {
   const room = useRoomContext()
-  const { localParticipant } = useLocalParticipant()
+  const { localParticipant, isScreenShareEnabled } = useLocalParticipant()
   const localIdentity = localParticipant?.identity || 'local-user'
+  const [screenShareBusy, setScreenShareBusy] = useState(false)
 
   const [widgetState, setWidgetState] = useState<WidgetState>({
     showChat: false,
@@ -666,12 +669,57 @@ export default function ClassroomStage({ isHost }: ClassroomStageProps) {
               controls={{
                 microphone: true,
                 camera: true,
-                screenShare: true,
+                screenShare: false,
                 chat: true,
                 leave: false,
               }}
+              onDeviceError={({ source, error: err }) => {
+                const label =
+                  source === Track.Source.Camera
+                    ? 'kamera'
+                    : source === Track.Source.Microphone
+                      ? 'mikrofon'
+                      : 'layar'
+                onDeviceError?.(
+                  `Gagal mengakses ${label}: ${err?.message || 'periksa izin perangkat di browser.'}`,
+                )
+              }}
               className="!border-t-0 !bg-transparent !p-0"
             />
+
+            <button
+              type="button"
+              disabled={screenShareBusy}
+              aria-pressed={isScreenShareEnabled}
+              onClick={async () => {
+                if (!localParticipant || screenShareBusy) return
+                setScreenShareBusy(true)
+                try {
+                  await toggleScreenShareSafely(localParticipant, !isScreenShareEnabled)
+                } catch (err: unknown) {
+                  const message =
+                    err instanceof Error ? err.message : 'Gagal memulai Share Screen pada perangkat ini.'
+                  onDeviceError?.(message)
+                } finally {
+                  setScreenShareBusy(false)
+                }
+              }}
+              className={`lk-button inline-flex items-center gap-2 text-sm font-medium cursor-pointer disabled:opacity-60 ${
+                isScreenShareEnabled ? '!bg-[#1A56DB] !text-white' : ''
+              }`}
+            >
+              {isScreenShareEnabled ? (
+                <>
+                  <MonitorOff className="h-4 w-4" />
+                  <span>Hentikan Share</span>
+                </>
+              ) : (
+                <>
+                  <MonitorUp className="h-4 w-4" />
+                  <span>{screenShareBusy ? 'Memulai...' : 'Share screen'}</span>
+                </>
+              )}
+            </button>
 
             {(isHost || boardState.whiteboardOpen) && (
               <button

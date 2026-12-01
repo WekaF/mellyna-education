@@ -416,7 +416,7 @@ export default function LiveClassroomClient({
           )}
 
           <div className="relative flex flex-1 min-h-0 w-full overflow-hidden">
-            <ClassroomStage isHost={userRole !== 'PARENT'} />
+            <ClassroomStage isHost={userRole !== 'PARENT'} onDeviceError={setRoomError} />
           </div>
         </LiveKitRoom>
       </div>
